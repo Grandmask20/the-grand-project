@@ -42,6 +42,7 @@ function everyLayer(): string[] {
 		hoverLayers(geo).ring,
 		boxPickedLayer(geo),
 		...pickedMapLayers(geo, meta, style, [1]),
+		route.runner,
 		recentLayer(meta, true),
 		bookmarkLayer(geo, meta, true),
 		bookmarkIconLayer(geo, meta, true),

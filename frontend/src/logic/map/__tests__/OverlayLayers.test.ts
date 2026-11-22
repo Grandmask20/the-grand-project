@@ -31,7 +31,9 @@ describe("OverlayLayers", () => {
 		expect(routeLayers(geo, true).line.map((s) => [s.id, "source" in s && s.source])).toEqual([
 			["route-casing", "route"],
 			["route", "route"],
+			["route-dash", "route"], // (its dashes, over it)
 		]);
+		expect(routeLayers(geo, true).runner).toMatchObject({ id: "route-runner", source: "route-runner" });
 		expect(hitLayers(geo).map((s) => s.id)).toEqual(["hits"]); // (one layer: its glow drawn over itself)
 	});
 

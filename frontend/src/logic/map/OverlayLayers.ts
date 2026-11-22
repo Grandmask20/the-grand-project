@@ -75,11 +75,22 @@ function routeMaps(id: string, from: From, geo: Geo, layout?: Record<string, unk
 	} as Spec;
 }
 
-/** The route: a green line edged in black (`route`) and its maps ringed (`route-nodes`). */
-export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec; here: Spec } {
+/** The route: a green line edged in black (`route`) with dark dashes marching along it toward where it goes
+ * (`route-dash`, RouteLayers animates them), its maps ringed (`route-nodes`), and the runner walking it
+ * (`route-runner`). */
+export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec; here: Spec; runner: Spec } {
 	const shown = { visibility: visibility(on) };
 	return {
-		line: routeLine("route", { source: "route" }, { ...shown, ...ROUND }),
+		line: [
+			...routeLine("route", { source: "route" }, { ...shown, ...ROUND }),
+			{
+				id: "route-dash",
+				type: "line",
+				source: "route",
+				layout: shown,
+				paint: { "line-color": "#0b3d0b", "line-width": 2.5, "line-dasharray": [0, 4, 3] },
+			},
+		],
 		nodes: routeMaps("route-nodes", { source: "route-nodes" }, geo, shown),
 		// the map you are on, on a route tracked: filled, so it stands out from the rings still to run
 		here: {
@@ -93,6 +104,19 @@ export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec;
 				"circle-opacity": 0.55,
 				"circle-stroke-color": "#000000",
 				"circle-stroke-width": 2,
+			},
+		},
+		// the runner: a white dot walking the route (to the next map, on a route tracked)
+		runner: {
+			id: "route-runner",
+			type: "circle",
+			source: "route-runner",
+			layout: { visibility: visibility(on) },
+			paint: {
+				"circle-radius": 6,
+				"circle-color": "#ffffff",
+				"circle-stroke-color": "#0b3d0b",
+				"circle-stroke-width": 2.5,
 			},
 		},
 	};
