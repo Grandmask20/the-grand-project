@@ -34,6 +34,7 @@ export const LAYER_ORDER = [
 	"hits-edge",
 	"hits",
 	"hover-maps", // hover peek: the hovered map and its neighbours ringed
+	"box-picked", // the maps a shift-drag box picked
 	"route-nodes",
 	"route-here", // the map you are on, on a route tracked
 	"route-next", // the next map, ringed as the runner walking to it
