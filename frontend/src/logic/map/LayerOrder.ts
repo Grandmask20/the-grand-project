@@ -17,6 +17,7 @@ export const LAYER_ORDER = [
 	"recent",
 	"paths",
 	"heat", // Find's heatmap: over the paths, under the maps
+	"hover-lines", // hover peek: the hovered map's paths, under the maps
 	"removed",
 	"saved-routes", // routes saved with the bookmarks: under the one tracked
 	"route-run", // the part of a route tracked already run, greyed: under the way ahead
@@ -32,6 +33,7 @@ export const LAYER_ORDER = [
 	"highlight",
 	"hits-edge",
 	"hits",
+	"hover-maps", // hover peek: the hovered map and its neighbours ringed
 	"route-nodes",
 	"route-here", // the map you are on, on a route tracked
 	"route-next", // the next map, ringed as the runner walking to it
