@@ -14,9 +14,10 @@ import numpy as np
 
 from grand_project import cities as atlas_cities
 from grand_project import core
+from grand_project.finalize import saved_node_box
 
 from .bookmarks import bm_group
-from .constants import BOOKMARK_PIN_R, ICON_ROW_DY, POTENTIAL_TYPES
+from .constants import BOOKMARK_PIN_R, GROUND_BIOME_NAMES, ICON_ROW_DY, POTENTIAL_TYPES
 from .icons import icon_aliases, icon_label, icon_name
 
 KINDS = ("node", "path", "landmark", "icon", "bookmark")
@@ -84,7 +85,8 @@ class QueryMixin:
         return None
 
     def potential_text(self, i: int) -> str:
-        """Describe a map's place in a biome: "Vaal city (its own map)", "Potential Vaal city map (2 steps away)".
+        """Describe a map's place in a biome: "Vaal city (its own map)", "Potential Vaal city map (2 steps away)"; for
+        a map RF-DETR's class put in a city's area, "Vaal city area (RF-DETR: 2 steps from its citadel)".
 
         Args:
             i: Map node index (in D["potential"]).
@@ -93,9 +95,24 @@ class QueryMixin:
             The text.
         """
         lab, st = self.D["potential"][i]
+        if i in self.D.get("predicted", ()):
+            where = "its citadel's map" if st == 0 else f"{st} step{'s' if st > 1 else ''} from its citadel"
+            return f"{lab} area (RF-DETR: {where})"
         if st == 0:
             return f"{lab} (its own map)"
         return f"Potential {lab} map ({st} step{'s' if st > 1 else ''} away)"
+
+    def ground_text(self, i: int) -> str:
+        """Return the "Ground biome: Grass (RF-DETR)" line of a map ("" when RF-DETR gave it no ground biome).
+
+        Args:
+            i: Map node index.
+
+        Returns:
+            The text.
+        """
+        biome = self.D.get("ground", {}).get(i)
+        return f"Ground biome: {GROUND_BIOME_NAMES.get(biome, biome)} (RF-DETR)" if biome else ""
 
     def near_city_text(self, v: int | None) -> str:
         """Return the "Potential city: ..." line for a map ("" when not on / next to a city biome).
@@ -178,6 +195,8 @@ class QueryMixin:
                 lines.append("Tower foot (path endpoint)")
             if i in D.get("potential", {}):
                 lines.append(self.potential_text(i))
+            if self.ground_text(i):
+                lines.append(self.ground_text(i))
             if self.near_city_text(i):
                 lines.append(self.near_city_text(i))
             if n.get("origin") == "from icon":
@@ -316,6 +335,7 @@ class QueryMixin:
             lines.append(
                 {
                     "set": "type set by hand",
+                    "rf-detr": "type from RF-DETR's citadel boxes",
                     "trio": "type from its trio: the cities next to it are the other two types",
                     "look-alike": "type guessed by look; set it by hand if wrong",
                 }.get(ct[1], ct[1])
@@ -668,7 +688,8 @@ class QueryMixin:
             y: Atlas y.
 
         Returns:
-            [{"name", "w", "h", "px", "py" (the spot in its px), "exists"}].
+            [{"name", "w", "h", "px", "py" (the spot in its px), "box" (the RF-DETR box of the map node it found
+            there, xyxy in its px, or None), "exists"}].
         """
         return [
             {
@@ -677,6 +698,7 @@ class QueryMixin:
                 "h": f["h"],
                 "px": px,
                 "py": py,
+                "box": saved_node_box(self.atlas, f, px, py),
                 "exists": self.atlas.has_picture(f["path"]),
             }
             for f, px, py in self.frames_at(x, y)

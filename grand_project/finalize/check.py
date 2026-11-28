@@ -11,6 +11,7 @@ import numpy as np
 from grand_project import core
 from grand_project import detect as atlas_detect
 from grand_project import gold_paths as gp
+from grand_project.detect.labels import node_class_vote
 
 from .constants import (
     ABYSS_CLEAR,
@@ -168,6 +169,21 @@ def finalize(atlas, log=_log) -> dict:
             atlas.IMAGE_CACHE = own
 
 
+def _boxed_mean(a: dict, b: dict) -> tuple[float, float]:
+    """Where two copies of one map join when RF-DETR boxes placed either: the mean of their boxed positions, each
+    weighted by its boxed sightings (a copy placed by no box has no say: the box is where the map is, user).
+
+    Args:
+        a: One copy ("x", "y", "boxed").
+        b: The other.
+
+    Returns:
+        (x, y) in atlas units.
+    """
+    ka, kb = a["boxed"], b["boxed"]
+    return (a["x"] * ka + b["x"] * kb) / (ka + kb), (a["y"] * ka + b["y"] * kb) / (ka + kb)
+
+
 def _finalize(atlas, log=_log) -> dict:
     """Run the atlas-wide check over every screenshot and store what to believe in atlas.final.
 
@@ -199,6 +215,8 @@ def _finalize(atlas, log=_log) -> dict:
             "tower": bool(n.get("tower")),
             "hidden": bool(n.get("hidden")),
             "sources": list(n.get("sources", [])),
+            "boxed": int(n.get("boxed", 0)),  # sightings placed by an RF-DETR box (Atlas._ingest)
+            "classes": list(n.get("node_classes", [])),  # its RF-DETR classes, one per sighting
             "icons": [],
             "guessed": _guessed(n),
             "origin": "detected",
@@ -276,11 +294,15 @@ def _finalize(atlas, log=_log) -> dict:
                 continue
             wa, wb = len(a["frames"]), len(b["frames"])
             fa, fb = base_fit(a), base_fit(b)
-            if min(fa, fb) < 8 and abs(fa - fb) > 4:
+            if a["boxed"] or b["boxed"]:  # RF-DETR's boxes place the map, not the icon base (_boxed_mean)
+                a["x"], a["y"] = _boxed_mean(a, b)
+            elif min(fa, fb) < 8 and abs(fa - fb) > 4:
                 if fb < fa:
                     a["x"], a["y"] = b["x"], b["y"]
             else:
                 a["x"], a["y"] = (a["x"] * wa + b["x"] * wb) / (wa + wb), (a["y"] * wa + b["y"] * wb) / (wa + wb)
+            a["boxed"] += b["boxed"]
+            a["classes"] += b["classes"]
             a["frames"] |= b["frames"]
             a["guessed"] = (a["guessed"] | b["guessed"]) - (seen_i | seen_j)
             a["tower"] |= b["tower"]
@@ -324,7 +346,12 @@ def _finalize(atlas, log=_log) -> dict:
                 if math.hypot(a["x"] - b["x"], a["y"] - b["y"]) >= TOWER_JOIN:
                     continue
                 wa, wb = len(a["frames"]), len(b["frames"])
-                a["x"], a["y"] = (a["x"] * wa + b["x"] * wb) / (wa + wb), (a["y"] * wa + b["y"] * wb) / (wa + wb)
+                if a["boxed"] or b["boxed"]:
+                    a["x"], a["y"] = _boxed_mean(a, b)
+                else:
+                    a["x"], a["y"] = (a["x"] * wa + b["x"] * wb) / (wa + wb), (a["y"] * wa + b["y"] * wb) / (wa + wb)
+                a["boxed"] += b["boxed"]
+                a["classes"] += b["classes"]
                 a["guessed"] = (a["guessed"] | b["guessed"]) - (
                     (a["frames"] - a["guessed"]) | (b["frames"] - b["guessed"])
                 )
@@ -1613,6 +1640,8 @@ def _finalize(atlas, log=_log) -> dict:
                 "frames": sorted(nd["frames"]),
                 "tower": nd["tower"],
                 "origin": nd["origin"],
+                # its biome or city area, by RF-DETR's classes ("" when none saw its ground)
+                "node_class": node_class_vote(nd.get("classes", [])) or "",
                 "icons": [icons[k]["name"] for k in nd["icons"]],
                 "abyss": nd.get("abyss", ""),
                 "why": removed_why.get(i, ""),

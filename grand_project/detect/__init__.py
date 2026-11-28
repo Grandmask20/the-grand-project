@@ -11,7 +11,8 @@ Stages, each scored against atlas_test_data/truth/truth.json (not shipped) with 
               strongholds (old purple rule), locked when a hand badge is near or no map is inside
   5. paths    amber / dim-gold / fog-orange dash mask -> dash-by-dash tracing between maps by the user's
               path rules; two dead ends meeting = a missed map; dashes around a spot are map evidence too
-  6. biome    ground type per map: only as first guesses of the RF-DETR dataset's node classes (biomes.py)
+  6. biome    ground type per map: only as first guesses of the RF-DETR dataset's node classes (biomes.py); the
+              RF-DETR detector gives each map node its class (biome or city area) and box, which the atlas keeps
 Modes: TRAINING fits models from the hand-labelled truth and stores them in the reference DB
 (table detector_models); LIVE only reads them and never writes the DB.
 

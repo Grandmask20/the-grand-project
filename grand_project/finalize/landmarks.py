@@ -324,7 +324,8 @@ def _settlements(atlas, maps, landmarks, icons) -> list[dict]:
 
     Returns:
         The landmarks: all non-City / Hall ones unchanged, plus one dict per building with kind, x, y, n,
-        conf, source, status, beam (the reason for its kind), beam_px ([blue, orange]) and could.
+        conf, source, status, beam (the reason for its kind), beam_px ([blue, orange]) and could; a City that
+        RF-DETR's citadels typed also has city_type (most of their votes, Atlas._ingest's "city_types").
     """
     keep = [lm for lm in landmarks if lm["kind"] not in ("City", "Hall")]
     cand = [lm for lm in landmarks if lm["kind"] in ("City", "Hall") and not lm["status"].startswith("removed: abyss")]
@@ -354,6 +355,7 @@ def _settlements(atlas, maps, landmarks, icons) -> list[dict]:
                 "source": g[0].get("source", ""),
                 "detected": votes,
                 "spread": 0,
+                "city_types": [t for landmark in g for t in landmark.get("city_types", [])],
             }
         )
     # (a special-boss badge on its own is NOT a settlement: the red spiky trees carry one too)
@@ -425,6 +427,16 @@ def _settlements(atlas, maps, landmarks, icons) -> list[dict]:
                 "beam": why,
                 "beam_px": [blue, orange],
                 "could": max(seen, b["n"]),
+                # the type RF-DETR's citadel boxes gave it (cities.city_types ranks it after a hand-set one)
+                **({"city_type": t} if kind == "City" and (t := _type_vote(b["city_types"])) else {}),
             }
         )
     return keep
+
+
+def _type_vote(types: list[str]) -> str | None:
+    """The city type most of a City's RF-DETR sightings gave it (of equally many, the one listed last), else None."""
+    votes: dict[str, tuple[int, int]] = {}
+    for k, t in enumerate(types):
+        votes[t] = (votes.get(t, (0, 0))[0] + 1, k)
+    return max(votes, key=votes.__getitem__, default=None)

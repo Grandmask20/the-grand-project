@@ -64,3 +64,17 @@ def test_a_one_map_biome_boxed_in_by_close_maps_stays():
     assert kind == "Vaal" and covered(polys, 0, 0)
     for x, y in ((30, 0), (-30, 0), (0, 30), (0, -30)):
         assert not covered(polys, x, y), (x, y)
+
+
+def test_ground_biomes_are_cut_as_the_city_areas_are():
+    """RF-DETR's ground biomes (the Ground biomes layer): one area per biome, never over a map of another; a kind with
+    no colour of its set draws nothing."""
+    from grand_project.webmap.constants import WEBMAP_GROUND_COLOUR
+
+    nodes = [node(x, 0) for x in (0, 100, 200, 300)]
+    ground = {0: ("grass", 0), 1: ("grass", 0), 2: ("desert", 0), 3: ("desert", 0)}
+    areas = dict(biome_polygons(nodes, ground, WEBMAP_GROUND_COLOUR))
+    assert set(areas) == {"grass", "desert"}
+    assert covered(areas["grass"], 100, 0) and not covered(areas["grass"], 200, 0)
+    assert covered(areas["desert"], 200, 0) and not covered(areas["desert"], 100, 0)
+    assert biome_polygons(nodes, ground) == []  # (not city / stronghold kinds)

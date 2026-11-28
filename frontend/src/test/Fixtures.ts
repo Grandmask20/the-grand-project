@@ -77,6 +77,7 @@ export const meta: Meta = {
 		recent: "#ff00ff",
 		background: "#141619",
 		biome: { Forest: "#2f6b34" },
+		ground: { grass: "#a3c95a", water: "#1d4e89" },
 		land: "#2a2d30",
 		status: {},
 		no_icon: "#1b1e24",

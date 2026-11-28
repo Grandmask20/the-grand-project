@@ -58,7 +58,7 @@ def detector_stamp() -> str:
     if not _STAMP:
         import sqlite3
 
-        from grand_project.detect.constants import BADGE_FINDER_FILE, CITY_BARREL_FILE, DB_PATH
+        from grand_project.detect.constants import BADGE_FINDER_FILE, CITY_BARREL_FILE, DB_PATH, RF_DETR_CACHE_FIELDS
         from grand_project.detect.rf_detr_model import (
             checkpoint_digest,
             rf_detr_enabled,
@@ -84,6 +84,7 @@ def detector_stamp() -> str:
             h.update(f.read_bytes() if f.exists() else b"-")
         if rf_detr_enabled():
             h.update(b"rf-detr")
+            h.update(RF_DETR_CACHE_FIELDS.encode())  # what an RF-DETR detection saves (a node's box and class ...)
             try:
                 rf_model = rf_detr_model_path()
             except RuntimeError:  # a Hugging Face model id that could not be downloaded: no checkpoint
@@ -192,6 +193,10 @@ def extract_frame(image_path: Path, cache_dir: Path) -> core.Frame:
                 "unverified": False,
                 "tower": bool(n.get("tower")),
                 "icon": "",
+                # RF-DETR's: the node's box (its place on the screenshot; Atlas._ingest matches and places by it) and
+                # its class (its biome or city area)
+                **({"box": [float(v) for v in n["box"]]} if n.get("box") else {}),
+                **({"node_class": n["node_class"]} if n.get("node_class") else {}),
             }
             for n in r["nodes"]
         ],

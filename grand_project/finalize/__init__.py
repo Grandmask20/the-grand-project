@@ -147,4 +147,5 @@ from .traces import (  # noqa: F401
     _trace_one,
     _trace_views,
     _visible,
+    saved_node_box,
 )

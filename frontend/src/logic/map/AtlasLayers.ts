@@ -57,16 +57,17 @@ export function findRing(
 	return [ring(`${id}-edge`, "#000000", 6), ring(id, meta.colours.hit, 2.5)];
 }
 
-/** The ground drawn from the tiles' shapes (Background: shapes) and the city and stronghold biomes. */
+/** The ground drawn from the tiles' shapes (Background: shapes), RF-DETR's ground biomes and the city and stronghold
+ * biomes. */
 export function groundLayers(meta: Meta, look: Look): LayerSpecification[] {
 	const st = look.settings.style;
-	const biomeColour = [
-		"match",
-		["get", "kind"],
-		...Object.entries({ ...meta.colours.biome, ...cityColours(meta, st) }).flat(),
-		"#888888",
-	] as unknown as ExpressionSpecification;
+	const colourOf = (colours: Record<string, string>) =>
+		["match", ["get", "kind"], ...Object.entries(colours).flat(), "#888888"] as unknown as ExpressionSpecification;
+	const biomeColour = colourOf({ ...meta.colours.biome, ...cityColours(meta, st) });
+	const groundColour = colourOf(meta.colours.ground);
 	const biomes = visibility(layerOn(look.settings, "City & stronghold biomes"));
+	const ground = visibility(layerOn(look.settings, "Ground biomes"));
+	const opacity = look.background === "vector" ? 0.8 : 0.28;
 	return [
 		{
 			id: "land",
@@ -77,12 +78,28 @@ export function groundLayers(meta: Meta, look: Look): LayerSpecification[] {
 			paint: { "fill-color": meta.colours.land },
 		},
 		{
+			id: "ground-biomes",
+			type: "fill",
+			source: ATLAS,
+			"source-layer": "ground_biomes",
+			layout: { visibility: ground },
+			paint: { "fill-color": groundColour, "fill-opacity": opacity },
+		},
+		{
+			id: "ground-biomes-line",
+			type: "line",
+			source: ATLAS,
+			"source-layer": "ground_biomes",
+			layout: { visibility: ground },
+			paint: { "line-color": groundColour, "line-width": 1.5, "line-opacity": 0.8 },
+		},
+		{
 			id: "biomes",
 			type: "fill",
 			source: ATLAS,
 			"source-layer": "biomes",
 			layout: { visibility: biomes },
-			paint: { "fill-color": biomeColour, "fill-opacity": look.background === "vector" ? 0.8 : 0.28 },
+			paint: { "fill-color": biomeColour, "fill-opacity": opacity },
 		},
 		{
 			id: "biomes-line",

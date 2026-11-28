@@ -1,4 +1,5 @@
-"""builder: the detector stamp follows what the detector database holds; each screenshot is hashed once (GPT audit)."""
+"""builder: the detector stamp follows what the detector database holds; each screenshot is hashed once (GPT audit);
+a saved detection keeps what RF-DETR found."""
 
 import os
 import sqlite3
@@ -105,3 +106,41 @@ def test_an_rf_detr_stamp_without_its_checkpoint_is_worked_out_again(tmp_path, m
     (folder / "model.safetensors").write_bytes(b"weights")
     after = builder.detector_stamp()  # (no reset: the same process)
     assert after != before and [after] == builder._STAMP
+
+
+def test_the_rf_detr_stamp_names_what_its_detection_saves(tmp_path, monkeypatch, detector):
+    """Detections RF-DETR saved before its saved fields changed (a node's box and class) are made again."""
+    folder = tmp_path / "best"
+    folder.mkdir()
+    (folder / "model.safetensors").write_bytes(b"weights")
+    stamp = _rf_detr_stamp(monkeypatch, detector, folder)
+    monkeypatch.setattr(constants, "RF_DETR_CACHE_FIELDS", "something more")
+    assert _rf_detr_stamp(monkeypatch, detector, folder) != stamp
+
+
+def test_a_saved_detection_keeps_each_rf_detr_map_nodes_box_and_class(tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+
+    from grand_project import detect
+
+    shot = tmp_path / "shot.png"
+    cv2.imwrite(str(shot), np.zeros((300, 400, 3), np.uint8))
+    found = {
+        "nodes": [
+            {"x": 100.0, "y": 120.0, "score": 0.9, "source": "rf-detr", "box": [80.6, 100.6, 119.4, 139.4],
+             "node_class": "map_node_vaal"},
+            {"x": 300.0, "y": 120.0, "score": 0.8},  # (the classical detector: neither)
+        ],
+        "edges": [],
+        "landmarks": [{"kind": "City", "x": 100.0, "y": 120.0, "score": 0.9, "city_type": "Vaal"}],
+        "icons": [],
+    }  # fmt: skip
+    monkeypatch.setattr(detect, "detect", lambda img: found)
+    monkeypatch.setattr(builder, "_STAMP", ["stamp"])
+    frame = builder.extract_frame(shot, tmp_path / "frames")
+    assert frame.nodes[0]["box"] == [80.6, 100.6, 119.4, 139.4] and frame.nodes[0]["node_class"] == "map_node_vaal"
+    assert "box" not in frame.nodes[1] and "node_class" not in frame.nodes[1]
+    assert frame.landmarks[0]["city_type"] == "Vaal"
+    again = builder.extract_frame(shot, tmp_path / "frames")  # (from the saved detection)
+    assert again.nodes == frame.nodes

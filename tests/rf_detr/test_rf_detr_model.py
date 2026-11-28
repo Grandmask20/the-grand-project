@@ -300,8 +300,8 @@ def _detect(monkeypatch, predictions: list[dict], size=(1080, 1920), names=None)
 
 def test_citadels_halls_and_deadly_bosses_come_back_as_the_classical_landmarks(monkeypatch) -> None:
     """A citadel is a typed City at its map node; a hall a Hall at the map node under its deadly-boss icon; a
-    deadly-boss icon over a map that is neither is a "Deadly boss map" (user); node classes carry their biome or
-    city; a Breach stronghold with no map node inside is locked."""
+    deadly-boss icon over a map that is neither is a "Deadly boss map" (user); a map node keeps its box (its middle is
+    the node) and its class (its biome or city area); a Breach stronghold with no map node inside is locked."""
     predictions = [
         {"label": "map_node_vaal", "family": "node", "box": [480.0, 480.0, 520.0, 520.0], "score": 0.9},
         {"label": "citadel_stone", "family": "citadel", "box": [460.0, 460.0, 540.0, 540.0], "score": 0.8},
@@ -321,11 +321,11 @@ def test_citadels_halls_and_deadly_bosses_come_back_as_the_classical_landmarks(m
         ("Hall", 1000.0, 700.0, None),
         ("Locked stronghold", 1275.0, 275.0, None),
     ]
-    nodes = {(n["x"], n["y"]): (n.get("biome"), n.get("city_type")) for n in result["nodes"]}
+    nodes = {(n["x"], n["y"]): (n["node_class"], n["box"]) for n in result["nodes"]}
     assert nodes == {
-        (500.0, 500.0): (None, "Vaal"),
-        (1000.0, 700.0): ("grass", None),
-        (1500.0, 300.0): ("desert", None),
+        (500.0, 500.0): ("map_node_vaal", [480.0, 480.0, 520.0, 520.0]),
+        (1000.0, 700.0): ("map_node_grass", [980.0, 680.0, 1020.0, 720.0]),
+        (1500.0, 300.0): ("map_node_desert", [1480.0, 280.0, 1520.0, 320.0]),
     }
     assert sorted(i["name"] for i in result["icons"]) == ["MapBossSpecial"] * 3
 

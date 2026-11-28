@@ -19,6 +19,8 @@ export interface Meta {
 		recent: string;
 		background: string;
 		biome: Record<string, string>;
+		/** RF-DETR's ground biomes (grass, desert, water, mountain): the Ground biomes layer. */
+		ground: Record<string, string>;
 		land: string;
 		status: Record<string, string>;
 		no_icon: string;

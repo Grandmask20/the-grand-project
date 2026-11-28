@@ -213,7 +213,8 @@ def _saved(atlas, f):
         f: the screenshot (frame) dict (needs "sha" and "path").
 
     Returns:
-        A dict with "P" (its maps, (N, 2) screen px), "hidden" and "score" (per map), "edges" (its traced paths),
+        A dict with "P" (its maps, (N, 2) screen px), "hidden" and "score" (per map), "box" (per map its RF-DETR
+        box, (N, 4) xyxy screen px, NaN for a map found without one), "edges" (its traced paths),
         "tree" (KD-tree of its dashes or None), "amber" (KD-tree of amber dashes or None), "grid" (its
         clearly-visible grid) and "wall" (its fortress wall grid). None when no saved detection is found (then
         the view is traced the old way).
@@ -246,6 +247,7 @@ def _saved(atlas, f):
         "P": np.array([[n["x"], n["y"]] for n in data["nodes"]], float).reshape(-1, 2),
         "hidden": np.array([bool(n.get("hidden")) for n in data["nodes"]], bool),
         "score": np.array([float(n.get("score", 0.5)) for n in data["nodes"]], float),
+        "box": np.array([n.get("box") or [np.nan] * 4 for n in data["nodes"]], float).reshape(-1, 4),
         "edges": data["edges"],
         "tree": cKDTree(D) if len(D) else None,
         "amber": (lambda A: cKDTree(A) if len(A) else None)(np.asarray(data["amber_pts"], float).reshape(-1, 2)),
@@ -256,6 +258,32 @@ def _saved(atlas, f):
     while len(_SAVED) > SAVED_CACHE:
         _SAVED.pop(next(iter(_SAVED)))
     return rec
+
+
+def saved_node_box(atlas, f, px: float, py: float) -> list[float] | None:
+    """The RF-DETR box of the map node a screenshot found at a spot (Screenshots of this spot frames it).
+
+    Args:
+        atlas: the core.Atlas (uses atlas.frames_dir).
+        f: the screenshot (frame) dict.
+        px: x of the spot in its screen px.
+        py: y of the spot in its screen px.
+
+    Returns:
+        [x0, y0, x1, y1] in its screen px: of the boxes holding the spot, the one whose middle is nearest it; None
+        when no box holds it (no saved detection, or the map was found without a box).
+    """
+    rec = _saved(atlas, f)
+    if rec is None or not len(rec["box"]):
+        return None
+    B = rec["box"]
+    with np.errstate(invalid="ignore"):  # (NaN boxes hold nothing)
+        inside = (B[:, 0] <= px) & (px <= B[:, 2]) & (B[:, 1] <= py) & (py <= B[:, 3])
+    if not inside.any():
+        return None
+    k = np.flatnonzero(inside)
+    best = k[np.argmin(np.hypot((B[k, 0] + B[k, 2]) / 2 - px, (B[k, 1] + B[k, 3]) / 2 - py))]
+    return [round(float(v), 1) for v in B[best]]
 
 
 def _along(line, step=CHECK_STEP, skip=18.0):

@@ -124,6 +124,25 @@ def biome(label: str) -> str | None:
     return K.RF_DETR_LABEL_INFO.get(label, {}).get("biome")
 
 
+def node_class_vote(classes: Iterable[str]) -> str | None:
+    """The class of an atlas map node from the classes RF-DETR gave it in its screenshots.
+
+    The plain ``map_node`` (its ground not seen there) does not vote; of the others the most common wins, and of
+    equally common ones the one seen last (the screenshots come in time order).
+
+    Args:
+        classes: Node classes, one per screenshot that saw the map, oldest first.
+
+    Returns:
+        The winning class, or None when no screenshot saw its ground.
+    """
+    votes: dict[str, tuple[int, int]] = {}  # class -> (count, when last seen)
+    for k, label in enumerate(classes):
+        if label != "map_node" and is_node(label):
+            votes[label] = (votes.get(label, (0, 0))[0] + 1, k)
+    return max(votes, key=votes.__getitem__, default=None)
+
+
 def landmark_kind(label: str) -> str | None:
     """The classical landmark kind a class becomes ("City", "Hall", "Tower" ...), else None."""
     return K.RF_DETR_LABEL_INFO.get(label, {}).get("landmark")
@@ -205,6 +224,7 @@ __all__ = [
     "is_node",
     "known",
     "landmark_kind",
+    "node_class_vote",
     "node_label",
     "node_labels",
     "parent",
