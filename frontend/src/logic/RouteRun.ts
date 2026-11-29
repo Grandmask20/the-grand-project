@@ -1,4 +1,5 @@
 import type { LngLat } from "@/logic/Geo";
+import { nextNew } from "@/logic/Routes";
 
 /**
  * The route runner (MapLibre's "Animate a point along a route" and "ant path" dashes): what moves on the route so it
@@ -31,11 +32,19 @@ export const RUN_MS_PER_MAP = 900;
 /** The dashes at a time (ms): the step it is at. */
 export const dashAt = (ms: number): number[] => DASHES[Math.floor(ms / DASH_MS) % DASHES.length];
 
-/** The maps the runner walks: on a route tracked, from the map you are on to the next one; else the whole route.
- * Fewer than two: none. */
+/** The maps the runner walks: on a route tracked, from the map you are on to the next one (the Route page's "next": past
+ * the maps run again on the way back from a branch, nextNew); else the whole route. Fewer than two: none. */
 export function runLeg(path: number[], at: number | undefined): number[] {
-	const leg = at === undefined ? path : path.slice(at, at + 2);
-	return leg.length > 1 ? leg : [];
+	if (at === undefined) return path.length > 1 ? path : [];
+	const next = nextNew(path, at);
+	return next === null ? [] : path.slice(at, next + 1);
+}
+
+/** A route's two parts on the map, as the Route page's steps: the maps run (to the one you are on, greyed: `run`)
+ * and the way ahead (from it on, the dashes marching: `ahead`). Not tracked: all of it ahead. */
+export function routeParts(path: number[], at: number | undefined): { run: number[]; ahead: number[] } {
+	if (at === undefined) return { run: [], ahead: path };
+	return { run: path.slice(0, at + 1), ahead: path.slice(at) };
 }
 
 /** A point a share (0..1) of the way along a line, by its length. */

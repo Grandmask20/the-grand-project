@@ -2,10 +2,12 @@ import { useCallback, useRef } from "react";
 import type { SavedRoute } from "@/domain/bookmarks/Bookmarks";
 import { usePlayer, useUpdateSettings } from "@/hooks/app/UseSettings";
 import { useRouteGraph } from "@/hooks/map/UseGraph";
-import type { RouteGraph } from "@/logic/Routes";
+import { nextNew, type RouteGraph } from "@/logic/Routes";
 import { legsOf, routeLines, savedRouteOf, visitOrder } from "@/logic/SavedRoutes";
 import { useAppStore } from "@/store/AppStore";
 import { plural } from "@/utils/Format";
+
+export { nextNew }; // (the Route page and its tests read it here)
 
 /** Directions: your position (a map) and routes from it, fewest maps first. */
 export function useRoutes() {
@@ -114,13 +116,6 @@ export function useRoutes() {
 	}, [setRoute, setPlayer, graph, flyTo]);
 
 	return { graph, player, setPlayer, clearPlayer, routeTo, routeToNearest, clear, trackRoute, trackSaved, nextMap };
-}
-
-/** The place in a route tracked of the next map not run yet, or null at its end. */
-export function nextNew(path: number[], at: number): number | null {
-	const run = new Set(path.slice(0, at + 1));
-	for (let i = at + 1; i < path.length; i++) if (!run.has(path[i])) return i;
-	return null;
 }
 
 /** How many maps of a route tracked are left to run (each once: the maps passed again on the way back from a branch

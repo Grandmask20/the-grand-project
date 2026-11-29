@@ -40,6 +40,28 @@ describe("RouteLayers", () => {
 		expect(fm.sources.has("route-runner")).toBe(true); // (the runner walking it: useRouteRun)
 	});
 
+	it("tracked, as the Route page's steps: the part run greyed, the way ahead, the next map ringed as the runner", async () => {
+		const { fm } = renderOnMap(<RouteLayers />, { "GET /api/graph": graph });
+		act(() => useAppStore.setState({ route: { path: [1, 2, 3], at: 1, message: "" } as never }));
+		await waitFor(() => expect(features(fm, "route")).toHaveLength(1));
+		const ahead = features(fm, "route")[0].geometry as GeoJSON.LineString;
+		expect(ahead.coordinates).toHaveLength(2); // (from map 2 on: the dashes march there only)
+		const run = features(fm, "route-run")[0].geometry as GeoJSON.LineString;
+		expect(run.coordinates).toHaveLength(3); // (map 1 to map 2, along the curved path)
+		const ids = (src: string) => features(fm, src).map((f) => f.properties?.id);
+		expect(ids("route-here")).toEqual([2]);
+		expect(ids("route-next")).toEqual([3]);
+		expect(ids("route-nodes")).toEqual([]); // (the next map is ringed as the runner, not twice)
+	});
+
+	it("tracked from your position (Route here: at its first map): nothing run, all of it ahead", async () => {
+		const { fm } = renderOnMap(<RouteLayers />, { "GET /api/graph": graph });
+		act(() => useAppStore.setState({ route: { path: [1, 2, 3], at: 0, message: "" } as never }));
+		await waitFor(() => expect(features(fm, "route")).toHaveLength(1));
+		expect((features(fm, "route")[0].geometry as GeoJSON.LineString).coordinates).toHaveLength(4);
+		expect(features(fm, "route-run")).toEqual([]);
+	});
+
 	it("hides with its toggle", () => {
 		const settings = { ...state.settings, layers: { ...state.settings.layers, Route: false } };
 		const { fm } = renderOnMap(<RouteLayers />, { "GET /api/state": { ...state, settings } });

@@ -18,6 +18,7 @@ export const LAYER_ORDER = [
 	"paths",
 	"removed",
 	"saved-routes", // routes saved with the bookmarks: under the one tracked
+	"route-run", // the part of a route tracked already run, greyed: under the way ahead
 	"route-casing",
 	"route",
 	"route-dash", // the route's dashes marching along it
@@ -32,6 +33,7 @@ export const LAYER_ORDER = [
 	"hits",
 	"route-nodes",
 	"route-here", // the map you are on, on a route tracked
+	"route-next", // the next map, ringed as the runner walking to it
 	"route-runner", // the dot walking the route
 	"fog-picture", // the timelapse's fog: over the map's own layers, so it hides what isn't revealed yet
 	"outline", // the screenshots coming in, over the fog

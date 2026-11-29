@@ -15,6 +15,13 @@ export function routeMarks(path: number[], at?: number): { rings: number[]; here
 	return { rings: [...new Set(path.slice(at + 1).filter((m) => !run.has(m)))], here: path[at] ?? null };
 }
 
+/** The place in a route tracked of the next map not run yet, or null at its end. */
+export function nextNew(path: number[], at: number): number | null {
+	const run = new Set(path.slice(0, at + 1));
+	for (let i = at + 1; i < path.length; i++) if (!run.has(path[i])) return i;
+	return null;
+}
+
 /** The maps and paths routes are found on: every map run costs 1 (fewest maps), the length only breaks ties. */
 export class RouteGraph {
 	private readonly adj = new Map<number, number[]>();
