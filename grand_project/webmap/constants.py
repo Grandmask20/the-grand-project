@@ -62,6 +62,12 @@ WEBMAP_BIOME_COLOUR = {  # CSS colours; the city ones follow app.constants CITY_
     "City": "#c8c8c8",  # a city of unknown type
     "Breach": "#eb50e1",
 }
+WEBMAP_GROUND_COLOUR = {  # CSS colours of RF-DETR's ground biomes (the Ground biomes layer), apart from the city ones
+    "grass": "#a3c95a",
+    "desert": "#e6b85c",
+    "water": "#1d4e89",
+    "mountain": "#e9eef2",
+}
 WEBMAP_LAND_COLOUR = "#2a2d30"
 
 # 3D view: map node pillars (atlas units; one atlas unit is about one screenshot pixel). The landmark models'

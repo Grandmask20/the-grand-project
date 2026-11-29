@@ -12,6 +12,8 @@ export const LAYER_ORDER = [
 	"terrain-before", // the ground from before a job's changes, under the new (TileSources)
 	"terrain",
 	"tint-picture", // Colour by: under the biomes
+	"ground-biomes", // RF-DETR's ground biomes: under the city areas
+	"ground-biomes-line",
 	"biomes",
 	"biomes-line",
 	"recent",

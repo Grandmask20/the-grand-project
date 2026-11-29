@@ -59,7 +59,8 @@ describe("LAYER_ORDER", () => {
 		const at = (id: string) => LAYER_ORDER.indexOf(id as (typeof LAYER_ORDER)[number]);
 		expect(at("terrain-before")).toBeLessThan(at("terrain")); // the old ground under the new while adding
 		expect(at("terrain")).toBeLessThan(at("tint-picture")); // Colour by over the ground, under the biomes
-		expect(at("tint-picture")).toBeLessThan(at("biomes"));
+		expect(at("tint-picture")).toBeLessThan(at("ground-biomes"));
+		expect(at("ground-biomes-line")).toBeLessThan(at("biomes")); // RF-DETR's ground biomes under the city areas
 		expect(at("landmarks")).toBeLessThan(at("fog-picture")); // the fog over the map's own layers
 		expect(at("fog-picture")).toBeLessThan(at("outline")); // the screenshots coming in over it
 		expect(at("ground-fade-gl")).toBeLessThan(at("models-3d-gl"));

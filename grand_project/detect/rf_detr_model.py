@@ -12,8 +12,9 @@ its class is the best one within the family, and duplicates are suppressed withi
 are matched by name (the checkpoint's own label map), never by id.
 
 What the program gets back (as the classical detector reports it): every node class is a map node (with its
-``biome`` or ``city_type``); a citadel is a City with its type at the city's map node; a hall a Hall at its map node;
-a deadly-boss icon whose map is neither a citadel nor a hall a "Deadly boss map". The model finds every icon as the
+``box`` and its ``node_class``, which names its biome or city area); a citadel is a City with its type at the city's
+map node; a hall a Hall at its map node; a deadly-boss icon whose map is neither a citadel nor a hall a "Deadly boss
+map". The model finds every icon as the
 one ``icon`` class and the classical naming step names it (``badges.name_found_icons``), as it names the classical
 finder's icons; likewise every square reveal button as ``reveal_button``, named by its symbol
 (``cities.name_button``): a ship button is an ``ExpeditionShip`` icon, a hand button makes the Breach stronghold
@@ -451,13 +452,19 @@ def detect_rf_detr(img: np.ndarray, book: dict | None = None) -> dict:
 
     nodes = []
     for item in by_family.get("node", []):
+        # the box's middle is the map node's position (the atlas keeps it there: Atlas._ingest), the box its place on
+        # the screenshot, the class its biome or city area (labels.biome / labels.city_type)
         x, y = _centre(item["box"])
-        node = {"x": round(x, 1), "y": round(y, 1), "score": round(item["score"], 3), "source": "rf-detr"}
-        if biome := L.biome(item["label"]):
-            node["biome"] = biome
-        if city := L.city_type(item["label"]):
-            node["city_type"] = city
-        nodes.append(node)
+        nodes.append(
+            {
+                "x": round(x, 1),
+                "y": round(y, 1),
+                "score": round(item["score"], 3),
+                "source": "rf-detr",
+                "box": [round(float(v), 1) for v in item["box"]],
+                "node_class": item["label"],
+            }
+        )
 
     # The reveal buttons (a locked stronghold's hand, the Expedition ship ...): the model finds them, the classical
     # namer names them by their symbol (user), searching a little wider around the model's middle.

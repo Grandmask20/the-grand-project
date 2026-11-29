@@ -331,6 +331,8 @@ RF_DETR_GUESS_SOURCES = frozenset(
 
 
 DETECTOR_ID = "detect1"  # in builder cache file names: results of another detector are never reused
+RF_DETR_CACHE_FIELDS = "node box + class"  # in the RF-DETR detector stamp (builder.detector_stamp): changed when
+# the saved RF-DETR detection gains fields, so detections saved without them are made again
 
 
 TESTS = rc_paths.TEST_DATA

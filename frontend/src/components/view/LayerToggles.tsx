@@ -12,6 +12,7 @@ export const LAYERS: [string, string][] = [
 	["Bookmarks", "Bookmarks"],
 	["Labels", "Names"],
 	["City & stronghold biomes", "Biomes"],
+	["Ground biomes", "Ground biomes"], // RF-DETR's grass / desert / ocean / mountain areas
 	["Recent additions", "Recent"],
 	["Removed", "Removed"],
 	["3D models", "3D models"],
@@ -19,7 +20,7 @@ export const LAYERS: [string, string][] = [
 	["Debug marks", "Debug marks"],
 ];
 
-export const OFF_BY_DEFAULT = new Set(["Doubtful", "Removed"]);
+export const OFF_BY_DEFAULT = new Set(["Doubtful", "Removed", "Ground biomes"]);
 
 /** The Routes button (user): one press goes on (all) -> saved only (the bookmarked ones) -> off -> on. "Route" is the
  * route found or tracked, "Saved routes" the routes saved with the bookmarks. `state` / `short`: its words, whole and

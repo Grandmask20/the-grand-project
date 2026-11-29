@@ -118,3 +118,13 @@ def test_warm_start_rows_follow_names_and_parents() -> None:
         "citadel_iron",
     ]
     assert L.warm_start_rows(old, new) == [0, 0, 0, 2, 3, 1, 4, None]
+
+
+def test_a_map_nodes_class_is_the_vote_of_its_screenshots() -> None:
+    """The most common class wins; the plain map_node (its ground not seen) has no vote; a tie goes to the class seen
+    last; no class but map_node is no class."""
+    assert L.node_class_vote(["map_node_grass", "map_node_vaal", "map_node_grass"]) == "map_node_grass"
+    assert L.node_class_vote(["map_node", "map_node", "map_node_desert"]) == "map_node_desert"
+    assert L.node_class_vote(["map_node_grass", "map_node_water"]) == "map_node_water"
+    assert L.node_class_vote(["map_node"]) is None and L.node_class_vote([]) is None
+    assert L.node_class_vote(["citadel_iron", "icon"]) is None  # (no node classes)

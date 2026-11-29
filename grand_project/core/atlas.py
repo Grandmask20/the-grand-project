@@ -66,6 +66,24 @@ def find_screenshot(p: str, atlas_dir: Path) -> str:
     return p
 
 
+def box_corners(frame: Frame, M: np.ndarray) -> dict[int, np.ndarray]:
+    """Where the boxes of a screenshot's RF-DETR map nodes lie on the combined image.
+
+    Args:
+        frame: The screenshot; its map nodes with a "box" (xyxy, screen px) count.
+        M: Its 2x3 placement (flat map coordinates -> atlas).
+
+    Returns:
+        Map node index -> (4, 2) corners of its box in atlas units (the camera tilt undone, then placed).
+    """
+    boxed = [i for i, n in enumerate(frame.nodes) if n.get("box")]
+    if not boxed:
+        return {}
+    corners = [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]] for x0, y0, x1, y1 in (frame.nodes[i]["box"] for i in boxed)]
+    quads = apply(M, persp(frame.R, corners)).reshape(-1, 4, 2)
+    return dict(zip(boxed, quads, strict=True))
+
+
 # ------------------------------------------------------------------ the atlas
 def _compact_descriptors(d: np.ndarray) -> np.ndarray:
     """Return SIFT descriptors in the smallest type that keeps them exactly, for Atlas._feat_cache.
@@ -521,10 +539,15 @@ class Atlas:
     def _ingest(self, frame: Frame, M: np.ndarray, reg: Registration) -> None:
         """Merge a placed screenshot's map nodes, paths, landmarks and icons into the atlas.
 
-        Map nodes merge one-to-one with the closest atlas node within MERGE_TOL (closest pairs first; positions
-        averaged), otherwise they are added; a "node" on the game UI never enters the atlas. A path counts as seen
-        when this screenshot shows it and "could" be seen when both of its ends are visible here. Landmarks of the
-        same kind within LANDMARK_MERGE merge. The screenshot's record is appended to `frames`.
+        Map nodes merge one-to-one with the closest atlas node (closest pairs first), otherwise they are added; a
+        "node" on the game UI never enters the atlas. An RF-DETR map node (one with a box) is the atlas node inside
+        its box on the combined image (box_corners), and the boxes' middles are the atlas node's position: the mean
+        of its boxed sightings ("boxed" counts them), which a sighting without a box (the classical detector, a
+        guessed map) never moves (user: the model's box is more precise than the classical finder). A map node
+        without a box merges within MERGE_TOL, positions averaged. Each sighting's RF-DETR class is kept
+        ("node_classes"), and a City's RF-DETR type ("city_types"), for the atlas-wide check to vote on. A path
+        counts as seen when this screenshot shows it and "could" be seen when both of its ends are visible here.
+        Landmarks of the same kind within LANDMARK_MERGE merge. The screenshot's record is appended to `frames`.
 
         Args:
             frame: The screenshot.
@@ -534,12 +557,22 @@ class Atlas:
         moved = apply(M, frame.pts)
         atlas_pts = self.points()
         mapping: dict[int, int] = {}
-        # greedy one-to-one node merge, closest pairs first; only the pairs within MERGE_TOL are sorted (every pair,
+        # greedy one-to-one node merge, closest pairs first; only the pairs in reach are sorted (every pair,
         # screenshot nodes x atlas nodes, was measured and sorted: slow on a big atlas, GPT audit)
         if len(atlas_pts) and len(moved):
             from scipy.spatial import cKDTree
 
-            near = cKDTree(atlas_pts).query_ball_point(moved, MERGE_TOL)
+            tree = cKDTree(atlas_pts)
+            near = tree.query_ball_point(moved, MERGE_TOL)
+            for i, quad in box_corners(frame, M).items():  # an RF-DETR map node: the atlas nodes inside its box
+                x0, y0 = quad.min(axis=0)
+                x1, y1 = quad.max(axis=0)
+                reach = float(np.max(np.hypot(*(quad - moved[i]).T)))
+                near[i] = [
+                    j
+                    for j in tree.query_ball_point(moved[i], reach)
+                    if x0 <= atlas_pts[j, 0] <= x1 and y0 <= atlas_pts[j, 1] <= y1
+                ]
             pairs = sorted((float(np.hypot(*(moved[i] - atlas_pts[j]))), i, j) for i, js in enumerate(near) for j in js)
             used_a = set()
             for _d, i, j in pairs:
@@ -557,9 +590,17 @@ class Atlas:
             n = frame.nodes[i]
             if i in mapping:
                 a = self.nodes[mapping[i]]
-                a["x"] = (a["x"] * a["n"] + p[0]) / (a["n"] + 1)
-                a["y"] = (a["y"] * a["n"] + p[1]) / (a["n"] + 1)
+                if n.get("box"):  # the mean of the boxes' middles; the first box replaces an unboxed position
+                    k = a.get("boxed", 0)
+                    a["x"] = (a["x"] * k + p[0]) / (k + 1)
+                    a["y"] = (a["y"] * k + p[1]) / (k + 1)
+                    a["boxed"] = k + 1
+                elif not a.get("boxed"):
+                    a["x"] = (a["x"] * a["n"] + p[0]) / (a["n"] + 1)
+                    a["y"] = (a["y"] * a["n"] + p[1]) / (a["n"] + 1)
                 a["n"] += 1
+                if n.get("node_class"):
+                    a.setdefault("node_classes", []).append(n["node_class"])
                 a["frames"].append(frame.name)
                 a["tower"] = a["tower"] or bool(n["tower"])
                 a["icon"] = a.get("icon") or n.get("icon", "")
@@ -580,6 +621,8 @@ class Atlas:
                         "hidden": bool(n["hidden"] or n["unverified"]),
                         "guessed_in": [frame.name] if (n["hidden"] or n["unverified"]) else [],
                         "sources": [str(n.get("source", "")).split("#")[0]],
+                        **({"boxed": 1} if n.get("box") else {}),
+                        **({"node_classes": [n["node_class"]]} if n.get("node_class") else {}),
                     }
                 )
                 new_nodes += 1
@@ -607,6 +650,8 @@ class Atlas:
                     ex["y"] = (ex["y"] * ex["n"] + p[1]) / (ex["n"] + 1)
                     ex["n"] += 1
                     ex["conf"] = max(ex["conf"], lm["conf"])
+                    if lm.get("city_type"):
+                        ex.setdefault("city_types", []).append(lm["city_type"])
                     break
             else:
                 self.landmarks.append(
@@ -617,6 +662,7 @@ class Atlas:
                         "n": 1,
                         "conf": lm["conf"],
                         "source": lm["source"],
+                        **({"city_types": [lm["city_type"]]} if lm.get("city_type") else {}),
                     }
                 )
         self._merge_icons(frame, M)
@@ -1035,7 +1081,7 @@ class Atlas:
                 "icon": n.get("icon", ""),
                 "hidden": n["hidden"],
                 "sources": n.get("sources", []),
-                **({"guessed_in": n["guessed_in"]} if "guessed_in" in n else {}),
+                **{k: n[k] for k in ("guessed_in", "boxed", "node_classes") if k in n},
             }
             for n in d["nodes"]
         ]

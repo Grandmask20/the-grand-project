@@ -235,6 +235,15 @@ CITY_COL = {
 POTENTIAL_TYPES = ("Potential city map", "Potential stronghold map")
 
 
+CITY_CITADEL = {"Ezomyte": "Iron Citadel", "Vaal": "Stone Citadel", "Faridun": "Copper Citadel"}  # a city type's
+# citadel, as the RF-DETR dataset names them (citadel_iron / _stone / _copper): a City's Deadly Map Boss icon is named
+# after it (icons.citadel_label)
+
+
+GROUND_BIOME_NAMES = {"grass": "Grass", "desert": "Desert", "water": "Ocean", "mountain": "Mountain"}  # RF-DETR's
+# ground biomes (the map_node_* classes) as the page names them: map_node_water is a map in water or the ocean biome
+
+
 LANDMARK_KINDS = ("City", "Hall", "Tower", "Breach stronghold", "Locked stronghold", "Deadly boss map")
 
 

@@ -136,6 +136,7 @@ def test_screenshots_of_a_spot(opened, tmp_path):
     x, y = pts[1]
     found = s.sources(x, y)
     assert [f["name"] for f in found] == ["a"] and not found[0]["exists"]  # the test atlas has no picture yet
+    assert found[0]["box"] is None  # (no saved detection)
     assert s.screenshot_jpeg("a") is None
     cv2.imwrite(str(tmp_path / "a.png"), np.full((1080, 1920, 3), 120, np.uint8))
     assert s.sources(x, y)[0]["exists"]
@@ -215,3 +216,27 @@ def test_a_rows_picture_is_cut_at_its_map_not_at_the_icon(opened):
     s.V["nodes"][v]["tower"] = True  # on a tower: cut where it is (user)
     row = next(r for r in s.search("vaal")["results"] if r["kind"] == "landmark")
     assert row["at"] is None
+
+
+def test_a_screenshot_of_a_spot_frames_the_map_node_with_its_rf_detr_box(opened):
+    """Its saved detection's box of the map node there (in its px), where it found one with RF-DETR."""
+    import json
+
+    from grand_project.detect.constants import DETECTOR_ID
+    from grand_project.finalize import traces
+
+    s, _path, pts = opened
+    f = s.atlas.frames[0]
+    f["sha"] = "cd" * 32
+    (px, py) = (s.sources(*pts[1])[0][k] for k in ("px", "py"))
+    box = [round(px - 19.4, 1), round(py - 19.4, 1), round(px + 19.4, 1), round(py + 19.4, 1)]
+    record = {"nodes": [{"x": px, "y": py, "box": box}], "edges": [], "dash_pts": [], "amber_pts": [],
+              "seen_grid": ["1"], "wall_grid": ["0"]}  # fmt: skip
+    s.atlas.frames_dir.mkdir(parents=True, exist_ok=True)
+    (s.atlas.frames_dir / f"{f['sha'][:16]}_{DETECTOR_ID}.json").write_text(json.dumps(record))
+    traces._SAVED.pop(f["sha"], None)
+    try:
+        assert s.sources(*pts[1])[0]["box"] == box
+        assert s.sources(*pts[2])[0]["box"] is None  # (another map: outside the box)
+    finally:
+        traces._SAVED.pop(f["sha"], None)

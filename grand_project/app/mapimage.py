@@ -35,6 +35,7 @@ from grand_project.webmap.constants import (
     WEBMAP_CROP_PX,
     WEBMAP_CROP_UNITS,
     WEBMAP_FOG_DARK,
+    WEBMAP_GROUND_COLOUR,
     WEBMAP_ICON_MIN_PX,
     WEBMAP_ICON_SPRITE,
     WEBMAP_ICON_UNITS,
@@ -1396,7 +1397,8 @@ class MapImageMixin:
             with_3d: Also the 3D view's parts (icon rows, models); without them icon_rows and solids stay empty.
 
         Returns:
-            Layer name -> features: land, biomes, paths, removed, maps, icons, landmarks, bookmarks, solids.
+            Layer name -> features: land, ground_biomes, biomes, paths, removed, maps, icons, landmarks, bookmarks,
+            solids.
         """
         # every path whatever "drawn by at least" says: each carries its share and the page hides the ones below it
         V, D, fl, grid = src.V, src.D, {**src.flags, "freq": 0.0}, src.grid
@@ -1412,8 +1414,9 @@ class MapImageMixin:
                 return {}
             return {"step": round(float(rs[kind][i]), 3)}
 
-        L: dict[str, list[dict]] = {k: [] for k in ("land", "biomes", "paths", "removed", "maps", "icons", "icon_rows",
-                                                     "landmarks", "bookmarks", "solids")}  # fmt: skip
+        L: dict[str, list[dict]] = {k: [] for k in ("land", "ground_biomes", "biomes", "paths", "removed", "maps",
+                                                     "icons", "icon_rows", "landmarks", "bookmarks",
+                                                     "solids")}  # fmt: skip
         for i, n in enumerate(nodes):
             if n["status"] == "removed":
                 if fl["removed"] and not str(n.get("why", "")).startswith("joined"):
@@ -1529,12 +1532,20 @@ class MapImageMixin:
                 }
             )
         # (bookmarks: drawn by the page from its bookmark list, so hiding one doesn't make every tile again)
-        # the vector ground: land where screenshots show it, and the city / stronghold biome areas (no icon makes one)
+        # the vector ground: land where screenshots show it, the city / stronghold biome areas (no icon makes one) and
+        # the ground biomes
         for poly in self._land(src):
             L["land"].append({"kind": "polygon", "rings": [[W(x, y) for x, y in r] for r in poly], "props": {}})
         for kind, polys in biome_polygons(nodes, potential):
             for poly in polys:
                 L["biomes"].append(
+                    {"kind": "polygon", "rings": [[W(x, y) for x, y in r] for r in poly], "props": {"kind": kind}}
+                )
+        # RF-DETR's ground biomes (grass, desert, water, mountain: cities.predicted_biomes), cut as the city areas are
+        ground = {v: (biome, 0) for v, biome in D.get("ground", {}).items()}
+        for kind, polys in biome_polygons(nodes, ground, WEBMAP_GROUND_COLOUR):
+            for poly in polys:
+                L["ground_biomes"].append(
                     {"kind": "polygon", "rings": [[W(x, y) for x, y in r] for r in poly], "props": {"kind": kind}}
                 )
         L["solids"] = self._solids(grid, shapes, rs) if with_3d else []

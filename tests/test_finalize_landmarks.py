@@ -1,4 +1,5 @@
-"""Cities and Halls atlas-wide (finalize.landmarks._settlements): a City / Hall without its Deadly Map Boss icon."""
+"""Cities and Halls atlas-wide (finalize.landmarks._settlements): a City / Hall without its Deadly Map Boss icon, and
+the city type RF-DETR's citadel boxes voted for."""
 
 import pytest
 
@@ -58,3 +59,29 @@ def test_a_badge_of_the_map_next_door_keeps_no_city():
     ]
     _recheck_settlements(landmarks, icons, {0}, lambda x, y: "blue")
     assert landmarks[0]["status"].startswith("removed: its Deadly Map Boss badge is gone")
+
+
+def _city(x: float, n: int, types: list[str] | None = None) -> dict:
+    return {
+        "kind": "City",
+        "x": x,
+        "y": 500.0,
+        "n": n,
+        "conf": 0.9,
+        "source": "atlas_detect",
+        "status": "kept",
+        **({"city_types": types} if types else {}),
+    }
+
+
+def test_a_city_gets_the_type_most_of_its_citadel_boxes_gave():
+    """(On green maps: completed Cities, kept without their Deadly Map Boss icon.)"""
+    landmarks = [
+        _city(500.0, 3, ["Faridun", "Vaal", "Faridun"]),
+        _city(520.0, 1, ["Faridun"]),  # (the same building: its votes count with the others)
+        _city(3000.0, 2),  # found by the classical detector: no type
+    ]
+    kept = {lm["x"]: lm for lm in _settlements(core.Atlas(), [], landmarks, [], lambda x, y: "green")}
+    assert kept[505.0]["kind"] == "City" and kept[505.0]["status"] == "kept"
+    assert kept[505.0]["city_type"] == "Faridun"
+    assert "city_type" not in kept[3000.0]

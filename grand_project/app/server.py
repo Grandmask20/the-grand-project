@@ -1106,6 +1106,7 @@ def meta() -> dict:
             "recent": bgr_hex(C.RECENT_COL),
             "background": bgr_hex(C.BG),
             "biome": W.WEBMAP_BIOME_COLOUR,
+            "ground": W.WEBMAP_GROUND_COLOUR,
             "land": W.WEBMAP_LAND_COLOUR,
             "status": W.WEBMAP_STATUS_COLOUR,
             "no_icon": W.WEBMAP_NO_ICON_FILL,

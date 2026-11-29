@@ -10,12 +10,16 @@ City types
     are known gets the type that is left ("trio"). Otherwise it takes the type of the most alike
     labelled city in city_refs.npz (colour + edge-direction look of the ground around the city,
     "look-alike"). Faridun is easy to tell by its sand; Vaal vs Ezomyte by look alone is weak, so
-    the trio rule and hand-set types (atlas.city_types, right-click on the map) win over it.
+    the trio rule and hand-set types (atlas.city_types, right-click on the map) win over it. A city RF-DETR's
+    citadel boxes typed (Iron = Ezomyte, Stone = Vaal, Copper = Faridun) has that type ("rf-detr"): only a hand-set
+    type wins over it, and the trio rule counts it as known.
     On ONE screenshot (screenshot_city_types: the dataset annotator's first pass, the RF-DETR dataset) only the look
     and "close cities differ" apply; a guess under DK.CITY_LOOK_SURE (detect/constants.py) is reported as unsure.
 
 Potential maps
-    Maps within a few path steps of a City or a Breach stronghold may take on its biome.
+    Maps within a few path steps of a City or a Breach stronghold may take on its biome. On an atlas detected with
+    RF-DETR each map's class (its biome or the city area it lies in, voted over its screenshots) decides instead
+    (predicted_biomes): the city areas, and the ground biomes (grass, desert, water, mountain) the map shows apart.
 """
 
 from __future__ import annotations
@@ -296,17 +300,19 @@ def _near(items: list[dict], x, y, gap=SAME_CITY):
 def city_types(atlas, cities: list[dict], compute_missing=True) -> list[tuple[str, str]]:
     """Decide the type (Ezomyte / Vaal / Faridun) of each city.
 
-    Hand-set types win; then the trio rule runs until nothing more follows; then the clearest look-alike
-    (biggest margin between its two best allowed types) is decided next, and the trio rule runs again.
-    Look-alike distances are cached in atlas.city_auto (computed for new cities when allowed).
+    Hand-set types win; then the type RF-DETR's citadel boxes gave a city (its "city_type": the atlas-wide check's
+    vote); then the trio rule runs until nothing more follows; then the clearest look-alike (biggest margin between
+    its two best allowed types) is decided next, and the trio rule runs again. Look-alike distances are cached in
+    atlas.city_auto (computed for new cities when allowed).
 
     Args:
         atlas: the core.Atlas (uses atlas.city_types and atlas.city_auto; city_auto may grow).
-        cities: city dicts with "x", "y" in atlas units.
+        cities: city dicts with "x", "y" in atlas units, and "city_type" when RF-DETR typed them.
         compute_missing: True to compute look-alike distances for cities without a cached one.
 
     Returns:
-        One (type, how) per city; how is "set" (by hand), "trio" or "look-alike"; ("", "") when undecided.
+        One (type, how) per city; how is "set" (by hand), "rf-detr", "trio" or "look-alike"; ("", "") when
+        undecided.
     """
     n = len(cities)
     out: list[tuple[str, str] | None] = [None] * n
@@ -315,6 +321,9 @@ def city_types(atlas, cities: list[dict], compute_missing=True) -> list[tuple[st
         s = _near(atlas.city_types, c["x"], c["y"])
         if s:
             out[k] = (s["type"], "set")
+            continue
+        if c.get("city_type") in TYPES:
+            out[k] = (c["city_type"], "rf-detr")
             continue
         a = _near(atlas.city_auto, c["x"], c["y"])
         if a is None and compute_missing:
@@ -1119,12 +1128,85 @@ def near_city(
     return out
 
 
+def predicted_biomes(
+    nodes: list[dict],
+    paths: list[dict],
+    cities: list[tuple[float, float, str]],
+    blocked: dict[int, str],
+    snap: float = 90.0,
+    unique_ok: tuple = ("Vaal city",),
+) -> tuple[dict[int, tuple[str, int]], dict[int, str], set[int]]:
+    """The biomes RF-DETR's node classes give the maps (the atlas-wide check's vote, a final map node's "node_class").
+
+    A map of a city-area class is in that city type's area, a City's own map always (the dataset's rule: the
+    citadel's own map included), others unless they are never city maps (`blocked`, user's rules; a Unique map in a
+    Vaal city is the exception). Steps count the path steps from a citadel's own map through maps of its area (a
+    Unique map is taken, not walked through, as in potential_maps); a map of the area no such path reaches (its
+    citadel not seen yet) gets 1.
+
+    Args:
+        nodes: map node dicts with "x", "y", "status" and "node_class" ("" or missing: no class).
+        paths: path dicts with "a", "b" (indices into nodes).
+        cities: (x, y, label) of every live City, label "<type> city" (or "City" when its type is unknown).
+        blocked: map node index -> reason it is never a city map (blocked_maps).
+        snap: a City's own map is the nearest live map this close to it (atlas units).
+        unique_ok: city labels whose area may hold a Unique map.
+
+    Returns:
+        (map node index -> (city label, steps), map node index -> ground biome "grass" / "desert" / "water" /
+        "mountain", the indices of the live maps that have a class).
+    """
+    from grand_project.detect import labels as DL  # (here: the detector package imports this module)
+
+    alive = np.array([n.get("status") != "removed" for n in nodes], bool)
+    pts = np.array([[n["x"], n["y"]] for n in nodes], float).reshape(-1, 2)
+    classed = {v for v, n in enumerate(nodes) if alive[v] and n.get("node_class")}
+    own: dict[int, str] = {}  # a City's own map -> its label
+    for x, y, label in cities:
+        v, d = nearest_map(pts, alive, x, y)
+        if label != "City" and d <= snap:
+            own[v] = label
+    ground: dict[int, str] = {}
+    area: dict[int, str] = {}
+    for v in sorted(classed):
+        cls = nodes[v]["node_class"]
+        if biome := DL.biome(cls):
+            ground[v] = biome
+        elif typ := DL.city_type(cls):
+            label, why = f"{typ} city", blocked.get(v)
+            if why is None or own.get(v) == label or (why == "Unique map" and label in unique_ok):
+                area[v] = label
+    for v, label in own.items():
+        if v in classed:
+            area[v] = label
+    adj: dict[int, set[int]] = {}
+    for p in paths:
+        a, b = p["a"], p["b"]
+        if alive[a] and alive[b]:
+            adj.setdefault(a, set()).add(b)
+            adj.setdefault(b, set()).add(a)
+    steps = {v: 0 for v, label in own.items() if area.get(v) == label}
+    todo = list(steps)
+    while todo:
+        nxt = []
+        for v in todo:
+            if steps[v] and blocked.get(v) == "Unique map":
+                continue  # taken, not walked through
+            for w in sorted(adj.get(v, ())):
+                if w not in steps and area.get(w) == area[v]:
+                    steps[w] = steps[v] + 1
+                    nxt.append(w)
+        todo = nxt
+    return {v: (label, steps.get(v, 1)) for v, label in area.items()}, ground, classed
+
+
 def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
     """Work out the city / stronghold biomes of an atlas (the app's model and map use it).
 
     In order (as the old window did: add_locks, rebuild_cities, apply_biome_edits): locked Breach
     strongholds from the hand icons, city types, the maps each City or unlocked stronghold may cover, then the
-    biomes drawn by hand on top.
+    biomes drawn by hand on top. Where RF-DETR classed a map (predicted_biomes), its class decides its city area,
+    not the guess from the paths and the ground (user); a stronghold's area stays the guess (no class of its own).
 
     Args:
         atlas: The atlas.
@@ -1137,7 +1219,8 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
         each hand icon that had none, "locked": indices of locked strongholds in those landmarks, "city_type":
         landmark index -> (type, how), "blocked": map node index -> why it is not a city map, "icon_node": icon
         index -> its map node index, "near_city": map node index -> (biome label, steps) for maps on / next to a
-        city biome}.
+        city biome, "predicted": the map nodes whose city area RF-DETR's class gave (not painted over by hand),
+        "ground": map node index -> its RF-DETR ground biome ("grass", "desert", "water", "mountain")}.
     """
     import math
 
@@ -1187,6 +1270,17 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
     live = [L[i] for i in alive if i not in locked] + [L[i] for i in locked]
     blocked = blocked_maps(V["nodes"], V["icons"], live, icon_node)
     potential = potential_maps(V["nodes"], V["paths"], src, ground=ground, blocked=blocked) if src else {}
+    cities_at = [c for c in src if c[2] != "Breach stronghold"]
+    by_class, ground_of, classed = predicted_biomes(V["nodes"], V["paths"], cities_at, blocked)
+    for v in classed:  # a classed map's city area is its class's; its stronghold area stays
+        lab, st = potential.pop(v, ("", 0))
+        keep = [part for part in lab.split(" / ") if part and "city" not in part.lower()]
+        if v in by_class:
+            city, st = by_class[v]
+            keep = [city, *keep]
+        if keep:
+            potential[v] = (" / ".join(keep), st)
+    painted: set[int] = set()  # maps whose biome a hand edit or a kept one set
     edits = getattr(atlas, "biome_edits", []) or []
     # biomes a Re-check left as they were (you unticked Biomes: app.recheck_choices), each on its map's spot; the
     # hand-drawn ones go on top
@@ -1199,6 +1293,7 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
             for i in tree.query_ball_point([k["x"], k["y"]], 20.0):
                 if V["nodes"][int(i)].get("status") == "removed":
                     continue
+                painted.add(int(i))
                 if k["biome"]:
                     potential[int(i)] = (k["biome"], 0)
                 else:
@@ -1208,6 +1303,7 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
                 # all of them: of two map nodes on one spot (a map seen twice) only one took the edit, and the other
                 # kept its biome (user: painting "no biome" didn't stick on some maps)
                 for i in tree.query_ball_point(q, 20.0):
+                    painted.add(int(i))
                     if e["biome"]:
                         potential[int(i)] = (e["biome"], 0)
                     else:
@@ -1221,4 +1317,6 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
         "blocked": blocked,
         "icon_node": icon_node,
         "near_city": near,
+        "predicted": set(by_class) - painted,
+        "ground": ground_of,
     }

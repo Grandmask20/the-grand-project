@@ -1,5 +1,5 @@
-"""City types on one screenshot (grand_project/cities.py: screenshot_city_types) and the square reveal buttons
-(square_buttons, name_button)."""
+"""City types on one screenshot (grand_project/cities.py: screenshot_city_types), the square reveal buttons
+(square_buttons, name_button), and what RF-DETR's classes decide atlas-wide (city_types, predicted_biomes, biomes)."""
 
 from __future__ import annotations
 
@@ -96,3 +96,74 @@ def test_a_city_whose_neighbours_took_every_type_is_unsure(monkeypatch: pytest.M
     found = cities.screenshot_city_types(np.zeros((1080, 1920, 3), np.uint8), points, known)
     assert found[:3] == [("Ezomyte", True), ("Vaal", True), ("Faridun", True)]
     assert found[3] == ("Ezomyte", False)
+
+
+def _at(**kw):
+    """A stand-in atlas with nothing set by hand unless given."""
+    from types import SimpleNamespace
+
+    base = {"locks": [], "landmark_edits": [], "biome_edits": [], "biome_kept": [], "city_types": [], "city_auto": []}
+    return SimpleNamespace(**{**base, **kw})
+
+
+def test_rf_detrs_citadel_type_wins_over_the_trio_and_the_look_but_not_over_a_hand_set_type() -> None:
+    trio = [
+        {"x": 0.0, "y": 0.0, "city_type": "Faridun"},  # set to Vaal by hand
+        {"x": 800.0, "y": 0.0, "city_type": "Ezomyte"},
+        {"x": 400.0, "y": 600.0},  # (the classical detector's: the trio rule gives it the type left)
+    ]
+    at = _at(city_types=[{"x": 0.0, "y": 0.0, "type": "Vaal"}])
+    assert cities.city_types(at, trio, compute_missing=False) == [
+        ("Vaal", "set"),
+        ("Ezomyte", "rf-detr"),
+        ("Faridun", "trio"),
+    ]
+
+
+def _line(classes: list[str | None]) -> tuple[list[dict], list[dict]]:
+    """Map nodes 200 apart in a row, each with its class (None: no class), and a path between neighbours."""
+    nodes = [
+        {"x": 200.0 * k, "y": 0.0, "status": "confirmed", **({"node_class": c} if c else {})}
+        for k, c in enumerate(classes)
+    ]
+    return nodes, [{"a": k, "b": k + 1} for k in range(len(nodes) - 1)]
+
+
+def test_rf_detrs_classes_give_the_city_areas_and_the_ground_biomes() -> None:
+    """A map of a city's class is in its area (steps from its citadel's map through the area; 1 when no path of the
+    area reaches it), unless it is never a city map (a Tower: user's rule); ground classes are ground biomes."""
+    f = "map_node_faridun"
+    nodes, paths = _line([f, f, f, f, "map_node_grass", None, "map_node"])
+    area, ground, classed = cities.predicted_biomes(nodes, paths, [(0.0, 10.0, "Faridun city")], {2: "Tower"})
+    assert area == {0: ("Faridun city", 0), 1: ("Faridun city", 1), 3: ("Faridun city", 1)}
+    assert ground == {4: "grass"}
+    assert classed == {0, 1, 2, 3, 4, 6}
+
+
+def test_a_unique_map_may_lie_in_a_vaal_citys_area_only() -> None:
+    nodes, paths = _line(["map_node_vaal", "map_node_vaal"])
+    assert cities.predicted_biomes(nodes, paths, [(0.0, 0.0, "Vaal city")], {1: "Unique map"})[0] == {
+        0: ("Vaal city", 0),
+        1: ("Vaal city", 1),
+    }
+    nodes, paths = _line(["map_node_ezomyte", "map_node_ezomyte"])
+    assert cities.predicted_biomes(nodes, paths, [(0.0, 0.0, "Ezomyte city")], {1: "Unique map"})[0] == {
+        0: ("Ezomyte city", 0)
+    }
+
+
+def test_rf_detrs_classes_replace_the_guessed_city_area_where_it_saw_the_map() -> None:
+    """The classical guess grows the city's area along the paths; where RF-DETR classed a map its class decides
+    (a ground class takes it out), a map it did not class keeps the guess, and a hand-painted biome still wins."""
+    nodes, paths = _line(["map_node_vaal", "map_node_vaal", "map_node_grass", None])
+    city = {"kind": "City", "x": 0.0, "y": 0.0, "status": "kept", "city_type": "Vaal"}
+    V = {"nodes": nodes, "paths": paths, "icons": [], "landmarks": [city]}
+    guessed = cities.biomes(_at(), {**V, "nodes": [{k: v for k, v in n.items() if k != "node_class"} for n in nodes]})
+    assert {2, 3} <= set(guessed["potential"]) and not guessed["predicted"]
+    found = cities.biomes(_at(), V)
+    assert found["city_type"] == {0: ("Vaal", "rf-detr")}
+    assert found["potential"][0] == ("Vaal city", 0) and found["potential"][1] == ("Vaal city", 1)
+    assert 2 not in found["potential"] and found["potential"][3] == guessed["potential"][3]
+    assert found["predicted"] == {0, 1} and found["ground"] == {2: "grass"}
+    painted = cities.biomes(_at(biome_edits=[{"biome": "", "maps": [[200.0, 0.0]]}]), V)
+    assert 1 not in painted["potential"] and painted["predicted"] == {0}

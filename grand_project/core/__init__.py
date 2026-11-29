@@ -16,6 +16,7 @@ every extra screenshot makes an existing part of the atlas more certain.
 
 from .atlas import (  # noqa: F401
     Atlas,
+    box_corners,
     find_screenshot,
 )
 from .constants import (  # noqa: F401

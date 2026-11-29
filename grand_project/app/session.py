@@ -44,7 +44,7 @@ from .constants import (
 from .debug import DebugMixin
 from .edits import EditsMixin
 from .events import Events
-from .icons import icon_label, icon_rows
+from .icons import citadel_label, icon_label, icon_rows
 from .idle import IdleMixin
 from .keeping import KeepingMixin
 from .library import LibraryMixin
@@ -71,6 +71,7 @@ LAYER_DEFAULTS = {
     "Removed": False,
     "Recent additions": True,
     "City & stronghold biomes": True,
+    "Ground biomes": False,  # RF-DETR's grass / desert / ocean / mountain areas: they tint the whole map
 }
 
 
@@ -524,9 +525,6 @@ class AtlasSession(
             self.parts.beat("model", gen)
             D: dict = {}
             counts: dict[str, int] = {}
-            for ic in V["icons"]:
-                counts[icon_label(ic)] = counts.get(icon_label(ic), 0) + 1
-            D["icon_types"] = sorted(counts, key=lambda k: (k == "Unidentified badge", k))
             try:
                 found = atlas_cities.biomes(self.atlas, V, ground=self.ground()) if self.atlas else None
                 self.parts.beat("model", gen)
@@ -536,10 +534,38 @@ class AtlasSession(
                 found = None
             if found:
                 V["landmarks"] = found["landmarks"]
-                for k in ("potential", "near_city", "blocked", "icon_node", "city_type", "locked"):
+                for k in (
+                    "potential",
+                    "near_city",
+                    "blocked",
+                    "icon_node",
+                    "city_type",
+                    "locked",
+                    "predicted",
+                    "ground",
+                ):
                     D[k] = found[k]
             else:
-                D.update(potential={}, near_city={}, blocked={}, icon_node={}, city_type={}, locked=set())
+                D.update(
+                    potential={},
+                    near_city={},
+                    blocked={},
+                    icon_node={},
+                    city_type={},
+                    locked=set(),
+                    predicted=set(),
+                    ground={},
+                )
+            # a City's Deadly Map Boss icon is named after its citadel once the City's type is known (user)
+            V["icons"] = [
+                dict(ic, label=lab)
+                if (lab := citadel_label(ic, V["landmarks"], D["city_type"])) != icon_label(ic)
+                else ic
+                for ic in V["icons"]
+            ]
+            for ic in V["icons"]:
+                counts[icon_label(ic)] = counts.get(icon_label(ic), 0) + 1
+            D["icon_types"] = sorted(counts, key=lambda k: (k == "Unidentified badge", k))
             for lm in V["landmarks"]:
                 if not lm["status"].startswith("removed"):
                     counts[lm["kind"]] = counts.get(lm["kind"], 0) + 1

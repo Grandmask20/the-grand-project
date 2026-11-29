@@ -96,3 +96,30 @@ def test_evict_oldest_keeps_the_most_recent():
     assert list(cache) == ["d", "e"]
     traces._evict_oldest(cache, 5)  # (nothing over: nothing let go)
     assert list(cache) == ["d", "e"]
+
+
+def test_the_box_of_the_map_node_a_screenshot_found_at_a_spot(tmp_path):
+    """Screenshots of this spot frame the map node with its RF-DETR box: the box holding the spot whose middle is
+    nearest it; none for a spot outside every box or a map found without one."""
+    import json
+
+    from grand_project.detect.constants import DETECTOR_ID
+
+    sha = "ab" * 32
+    nodes = [
+        {"x": 100.0, "y": 100.0, "box": [80.0, 80.0, 120.0, 120.0]},
+        {"x": 125.0, "y": 100.0, "box": [105.0, 80.0, 145.0, 120.0]},
+        {"x": 400.0, "y": 100.0},  # (no box)
+    ]
+    record = {"nodes": nodes, "edges": [], "dash_pts": [], "amber_pts": [], "seen_grid": ["1"], "wall_grid": ["0"]}
+    (tmp_path / f"{sha[:16]}_{DETECTOR_ID}.json").write_text(json.dumps(record))
+    atlas = SimpleNamespace(frames_dir=tmp_path, image=lambda path: None)  # (no picture: its states stay as saved)
+    f = {"sha": sha, "path": "shot.png"}
+    traces._SAVED.pop(sha, None)
+    try:
+        assert traces.saved_node_box(atlas, f, 110.0, 100.0) == [80.0, 80.0, 120.0, 120.0]
+        assert traces.saved_node_box(atlas, f, 116.0, 100.0) == [105.0, 80.0, 145.0, 120.0]
+        assert traces.saved_node_box(atlas, f, 400.0, 100.0) is None
+        assert traces.saved_node_box(atlas, {"sha": "", "path": "x"}, 100.0, 100.0) is None
+    finally:
+        traces._SAVED.pop(sha, None)

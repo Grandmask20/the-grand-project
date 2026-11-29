@@ -9,6 +9,7 @@ traced into polygons.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 
 import cv2
@@ -124,7 +125,9 @@ def _inside(polys: list, x: float, y: float) -> bool:
     return any(within(p[0]) and not any(within(h) for h in p[1:]) for p in polys)
 
 
-def biome_polygons(nodes: list[dict], potential: dict) -> list[tuple[str, list]]:
+def biome_polygons(
+    nodes: list[dict], potential: dict, kinds: Collection[str] = WEBMAP_BIOME_COLOUR
+) -> list[tuple[str, list]]:
     """Return the biome areas as polygons, one set per biome kind.
 
     An area never reaches over a map outside it: it keeps the ground nearer its own maps than any other map, rounded
@@ -135,9 +138,11 @@ def biome_polygons(nodes: list[dict], potential: dict) -> list[tuple[str, list]]
     Args:
         nodes: The map nodes (app.model.view_model order; "x", "y", "status").
         potential: Map node index -> (biome label, steps) from grand_project.cities.biomes.
+        kinds: The kinds drawn (the city / stronghold areas' WEBMAP_BIOME_COLOUR keys; RF-DETR's ground biomes are
+            WEBMAP_GROUND_COLOUR's).
 
     Returns:
-        [(kind, polygons)], kind a WEBMAP_BIOME_COLOUR key.
+        [(kind, polygons)], kind one of `kinds`.
     """
     from scipy.spatial import cKDTree
 
@@ -198,7 +203,7 @@ def biome_polygons(nodes: list[dict], potential: dict) -> list[tuple[str, list]]
                 polys.append(
                     [[(x + r * np.cos(a), y + r * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 16, endpoint=False)]]
                 )
-        if polys and kind in WEBMAP_BIOME_COLOUR:
+        if polys and kind in kinds:
             out.append((kind, polys))
     return out
 

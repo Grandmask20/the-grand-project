@@ -68,6 +68,27 @@ describe("AtlasLayers", () => {
 		expect(vector.biomes.paint?.["fill-opacity"]).toBe(0.8); // the biomes over it, stronger
 	});
 
+	it("draws RF-DETR's ground biomes in their own colours under their own switch, the city areas over them", () => {
+		const on = layers(look({}, { layers: { ...state.settings.layers, "Ground biomes": true } }));
+		expect(on["ground-biomes"]["source-layer" as keyof Any]).toBe("ground_biomes");
+		expect(on["ground-biomes"].layout?.visibility).toBe("visible");
+		expect(on["ground-biomes-line"].layout?.visibility).toBe("visible");
+		expect(on["ground-biomes"].paint?.["fill-color"]).toEqual([
+			"match",
+			["get", "kind"],
+			"grass",
+			"#a3c95a",
+			"water",
+			"#1d4e89",
+			"#888888",
+		]);
+		expect(on.biomes.layout?.visibility).toBe("visible"); // (the city areas: a switch of their own)
+		const off = layers(look({}, { layers: { ...state.settings.layers, "Ground biomes": false } }));
+		expect(off["ground-biomes"].layout?.visibility).toBe("none");
+		expect(off["ground-biomes-line"].layout?.visibility).toBe("none");
+		expect(off.biomes.layout?.visibility).toBe("visible");
+	});
+
 	it("hides paths drawn by too few screenshots on the page, without new tiles", () => {
 		expect(layers(look()).paths.filter).toEqual(pathShareFilter(0));
 		expect(layers(withStyle({ path_freq: 0.35 })).paths.filter).toEqual(pathShareFilter(0.35));
