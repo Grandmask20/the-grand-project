@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import type { SavedRoute } from "@/domain/bookmarks/Bookmarks";
-import { usePlayer, useUpdateSettings } from "@/hooks/app/UseSettings";
+import { usePlayer, useSettings, useUpdateSettings } from "@/hooks/app/UseSettings";
 import { useRouteGraph } from "@/hooks/map/UseGraph";
 import { nextNew, type RouteGraph } from "@/logic/Routes";
 import { legsOf, routeLines, savedRouteOf, visitOrder } from "@/logic/SavedRoutes";
@@ -14,6 +14,7 @@ export function useRoutes() {
 	const graph = useRouteGraph();
 	const { player, atlas } = usePlayer();
 	const update = useUpdateSettings();
+	const settings = useSettings();
 	const setRoute = useAppStore((s) => s.setRoute);
 	const setMode = useAppStore((s) => s.setMode);
 
@@ -75,16 +76,23 @@ export function useRoutes() {
 
 	/** Track a route (Route in the top bar: Track now; Route here; a saved route: Start tracking now): it starts on its
 	 * first map, the Route page shows how many maps are left, and Next map moves on one (user). The route marks where
-	 * you are on it; your position (I'm here) stays as it is. `saved`: the saved route's bookmark, when it is one. */
+	 * you are on it; your position (I'm here) stays as it is. `saved`: the saved route's bookmark, when it is one.
+	 * The Routes button goes on when it was saved only or off: asked for, the route shows (user: Route here, Track
+	 * now and a saved route showed nothing but the route picked did), and pressed again it hides. A saved route lit
+	 * up lets go: the route tracked is the one shown. */
+	const layersRef = useRef(settings?.layers);
+	layersRef.current = settings?.layers;
 	const trackRoute = useCallback(
 		(path: number[], saved?: number) => {
 			if (path.length < 1) return;
+			if (layersRef.current?.Route === false) update.mutate({ layers: { Route: true, "Saved routes": true } });
+			useAppStore.getState().lightRoute(null);
 			setRoute({ path, message: tracking(path, 0), at: 0, ...(saved !== undefined ? { saved } : {}) });
 			const p = graph?.at(path[0]);
 			if (p) flyTo(p[0], p[1], 0.6);
 			setTab("route");
 		},
-		[setRoute, graph, flyTo, setTab],
+		[setRoute, graph, flyTo, setTab, update],
 	);
 	const trackRef = useRef(trackRoute);
 	trackRef.current = trackRoute;

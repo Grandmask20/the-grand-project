@@ -56,7 +56,9 @@ export function RouteLayers() {
 		};
 	}, [geo, route, graph]);
 	const specs = useMemo(() => routeLayers(geo, on), [geo, on]);
-	useRouteRun(leg, legMaps, on);
+	// a saved route lit up (Bookmarks, Adjust route) marches too, as every route shown does
+	const lit = useAppStore((s) => s.routeLit !== null || s.mode.kind === "route-edit");
+	useRouteRun(leg, legMaps, on, (on && !!route && route.path.length > 1) || lit);
 
 	return (
 		<>

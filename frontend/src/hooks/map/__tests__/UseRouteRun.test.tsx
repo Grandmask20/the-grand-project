@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRouteRun } from "@/hooks/map/UseRouteRun";
 import type { LngLat } from "@/logic/Geo";
 import { EMPTY } from "@/logic/map/Features";
-import { DASHES } from "@/logic/RouteRun";
+import { DASH_MS, DASHES } from "@/logic/RouteRun";
 import { fakeMap } from "@/test/FakeMap";
 import { renderOnMap } from "@/test/RenderOnMap";
 
@@ -14,8 +14,8 @@ const leg: LngLat[] = [
 	[10, 0],
 ];
 
-function Run({ legOf = leg, on = true }: { legOf?: LngLat[]; on?: boolean }) {
-	useRouteRun(legOf, 2, on);
+function Run({ legOf = leg, on = true, march }: { legOf?: LngLat[]; on?: boolean; march?: boolean }) {
+	useRouteRun(legOf, 2, on, march);
 	return null;
 }
 
@@ -62,6 +62,16 @@ describe("useRouteRun", () => {
 		const fm = setup();
 		renderOnMap(<Run on={false} />, {}, fm);
 		expect(frames).toHaveLength(0);
+		expect(runnerAt(fm)).toBeUndefined();
+	});
+
+	it("a saved route lit up, nothing found or tracked: its dashes march, no runner", () => {
+		const fm = setup();
+		fm.map.addLayer({ id: "route-lit-dash", type: "line", source: "route-lit", paint: {} });
+		renderOnMap(<Run legOf={[]} on={false} march />, {}, fm);
+		step(0);
+		step(DASH_MS * 3 + 1);
+		expect(fm.map.setPaintProperty).toHaveBeenLastCalledWith("route-lit-dash", "line-dasharray", DASHES[3]);
 		expect(runnerAt(fm)).toBeUndefined();
 	});
 
