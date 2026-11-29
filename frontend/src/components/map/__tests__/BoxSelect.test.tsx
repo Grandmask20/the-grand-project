@@ -73,4 +73,16 @@ describe("BoxSelect", () => {
 		act(() => screen.getByRole("button", { name: "Let the picked maps go" }).click());
 		expect(useAppStore.getState().boxPicked).toEqual([]);
 	});
+
+	it("Bookmark all done, the picked maps and the bar go", async () => {
+		const { user } = renderOnMap(<BoxSelect />, {
+			"GET /api/graph": graph,
+			"POST /api/bookmarks/all": { added: 2, skipped: 0 },
+		});
+		act(() => useAppStore.getState().setBoxPicked([1, 2]));
+		await user.click(await screen.findByRole("button", { name: "Bookmark all" }));
+		act(() => useAppStore.getState().prompt?.onOk("Picked"));
+		await waitFor(() => expect(useAppStore.getState().boxPicked).toEqual([]));
+		expect(screen.queryByRole("toolbar", { name: "Maps picked" })).toBeNull();
+	});
 });

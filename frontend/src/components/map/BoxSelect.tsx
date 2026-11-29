@@ -129,7 +129,8 @@ export function BoxSelect() {
 					<span>
 						{picked.length} map{picked.length === 1 ? "" : "s"} picked
 					</span>
-					<BookmarkAll rows={rows} name="Picked" />
+					{/* bookmarked, the maps picked let go and the bar with them (user: it stayed after) */}
+					<BookmarkAll rows={rows} name="Picked" onDone={() => setPicked([])} />
 					<button
 						type="button"
 						aria-label="Let the picked maps go"

@@ -123,8 +123,8 @@ export function ResultRows({ rows }: { rows: ResultRow[] }) {
 }
 
 /** Bookmark all of a list's results into one group (asked for its name first: pick an existing group or type a new
- * one, as Add bookmark's group: user). */
-export function BookmarkAll({ rows, name }: { rows: ResultRow[]; name: string }) {
+ * one, as Add bookmark's group: user). `onDone`: once they are bookmarked (box select lets its maps go). */
+export function BookmarkAll({ rows, name, onDone }: { rows: ResultRow[]; name: string; onDone?: () => void }) {
 	const app = useAppClient();
 	const groups = useBookmarks(true).data?.groups ?? [];
 	const categories = useMeta().data?.categories ?? [];
@@ -154,7 +154,10 @@ export function BookmarkAll({ rows, name }: { rows: ResultRow[]; name: string })
 								items.map((r) => ({ kind: r.kind, id: r.id })),
 								group || "Other",
 							)
-							.then(() => queryClient.invalidateQueries({ queryKey: ["bookmarks"] }))
+							.then(() => {
+								onDone?.();
+								return queryClient.invalidateQueries({ queryKey: ["bookmarks"] });
+							})
 							.catch(showError),
 				});
 			}}
