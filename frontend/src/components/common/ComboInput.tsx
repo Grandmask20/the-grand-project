@@ -8,13 +8,14 @@ interface Props {
 	onChange: (value: string) => void;
 	options: string[];
 	placeholder?: string;
+	autoFocus?: boolean;
 }
 
 /**
  * A text box with a dropdown of choices, like the old window's combobox (user: the bookmark group was a plain
  * text box): pick one from the list, or type a new one. Typing narrows the list.
  */
-export function ComboInput({ id, value, onChange, options, placeholder }: Props) {
+export function ComboInput({ id, value, onChange, options, placeholder, autoFocus }: Props) {
 	const [open, setOpen] = useState(false);
 	const [typed, setTyped] = useState(false);
 	const box = useRef<HTMLDivElement>(null);
@@ -37,6 +38,7 @@ export function ComboInput({ id, value, onChange, options, placeholder }: Props)
 				id={id}
 				value={value}
 				placeholder={placeholder}
+				autoFocus={autoFocus}
 				autoComplete="off"
 				onChange={(e) => {
 					onChange(e.target.value);

@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import type { ResultIcon, ResultRow } from "@/domain/find/SearchResult";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
+import { useMeta } from "@/hooks/app/UseMeta";
+import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
 import { useAppStore } from "@/store/AppStore";
 
 /** How many rows a list shows at most (more: narrow the search). */
@@ -120,9 +122,12 @@ export function ResultRows({ rows }: { rows: ResultRow[] }) {
 	);
 }
 
-/** Bookmark all of a list's results into one group (asked for its name first). */
+/** Bookmark all of a list's results into one group (asked for its name first: pick an existing group or type a new
+ * one, as Add bookmark's group: user). */
 export function BookmarkAll({ rows, name }: { rows: ResultRow[]; name: string }) {
 	const app = useAppClient();
+	const groups = useBookmarks(true).data?.groups ?? [];
+	const categories = useMeta().data?.categories ?? [];
 	const queryClient = useQueryClient();
 	const ask = useAppStore((s) => s.ask);
 	const showError = useAppStore((s) => s.showError);
@@ -141,6 +146,7 @@ export function BookmarkAll({ rows, name }: { rows: ResultRow[]; name: string })
 					title: "Bookmark all",
 					label: `Bookmark all ${items.length} results into group:`,
 					value: name,
+					options: [...new Set([...groups.map((g) => g.name), ...categories])],
 					onOk: (group) =>
 						same() &&
 						void app

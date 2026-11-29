@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ComboInput } from "@/components/common/ComboInput";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -6,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAppStore } from "@/store/AppStore";
 
-/** Asks for one line of text (a group, a name, a note), or one of a list of choices (a dropdown). */
+/** Asks for one line of text (a group, a name, a note), or one of a list of choices (a dropdown). With `options`, the
+ * text box has them in a dropdown to pick from or type a new one (ComboInput, as Add bookmark's group: user). */
 export function PromptDialog() {
 	const prompt = useAppStore((s) => s.prompt);
 	const close = useAppStore((s) => s.ask);
@@ -48,21 +50,10 @@ export function PromptDialog() {
 								))}
 							</SelectContent>
 						</Select>
+					) : prompt.options ? (
+						<ComboInput id="prompt-value" value={value} onChange={setValue} options={prompt.options} autoFocus />
 					) : (
-						<Input
-							id="prompt-value"
-							value={value}
-							onChange={(e) => setValue(e.target.value)}
-							list="prompt-options"
-							autoFocus
-						/>
-					)}
-					{prompt.options && (
-						<datalist id="prompt-options">
-							{prompt.options.map((o) => (
-								<option key={o} value={o} />
-							))}
-						</datalist>
+						<Input id="prompt-value" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
 					)}
 					<DialogFooter>
 						<Button type="button" variant="outline" onClick={() => close(null)}>
