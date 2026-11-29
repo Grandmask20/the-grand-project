@@ -22,6 +22,11 @@ It must run on Windows, macOS and Linux.
   green-roofed fortress in sand); always the same orientation
 - **halls**: deadly-boss map on a normal base with an orange beam on a structure next to it
 - **deadly bosses**: map nodes with the red "powerful map boss" icon
+- **map node states**: grey (unreachable), blue (can be pathed to), green (cleared), red (failed: cities and halls,
+  and Unique maps as the test data shows); running maps changes them (grey → blue → green, blue → red; green and red
+  never change). Named per screenshot by `detect/node_states.py`, followed over time by `finalize/states.py`;
+  hand-checked states are `states.json` next to a folder's screenshots. A map's icons over time (removed when newer
+  screenshots show them gone) are `finalize/icon_time.py`'s
 
 ## Layout
 
@@ -49,7 +54,7 @@ README's developer section). `tools/` are developer helpers, `tests/` regression
   and reference images are not.
 - **Models**: no pickles from outside. Detector models are skops archives loaded with an allowlist
   (`test_model_safety`); small models are stored as plain arrays in `.npz` (e.g. `references/city_barrel.npz`).
-- **Icons: finding vs naming.** Finding (is there an icon here?) uses only frozen data (`references/badge_finder.npz`: rim template + one picture set); naming (which icon?) uses the growing stored pictures. Teaching icons must never change what is found; re-freeze only on purpose (`python -m tools.freeze_badge_finder`, then retrain and re-score).
+- **Icons: finding vs naming.** Finding (is there an icon here?) uses only frozen data (`references/badge_finder.npz`: rim template + one picture set); naming (which icon?) uses the growing stored pictures. Teaching icons must never change what is found; re-freeze only on purpose (`python -m tools.freeze_badge_finder`, then retrain and re-score). Map node states are named the same way: the map finder finds the node, its state is named from `references/node_states.npz` (`python -m tools.node_state_sheet freeze`; its pictures never come from the truth sets that score it). A new freeze re-names the saved states at the next check (`states_from`), it never re-finds.
 - **App**: requests are answered on their own threads; the session changes the atlas only under its lock, and
   long work runs on the session's worker (or a background thread) and reports through `Events` (log, progress,
   versions, questions). CPU-heavy work that would starve the server (Python's GIL) runs as its own process
@@ -86,8 +91,11 @@ view's WebGL layers); their looks stay plain functions in `logic/map/`. Randomis
 take `--runs N --seed S` and print their seed. Shared fixtures and helpers live in `tests/conftest.py` (test data
 paths, the crawl atlas, `check` for scenario tests that report every failed check, `copy_cache`, `seed` / `rng`);
 use them instead of module-level setup, and `tmp_path` instead of temporary folders made by hand. Detector changes:
-compare `python -m grand_project.detect score` before and after. When piping test output on Windows set
-`PYTHONIOENCODING=utf-8` (some checks print non-ASCII).
+compare `python -m grand_project.detect score` before and after (it scores map node states too, from the hand-checked
+`states.json` next to the truth screenshots). Map node states over time have a real case in
+`atlas_test_data/map_state_change` (one area before and after running maps, its atlas and hand-checked states), which
+`test_map_state_change.py` checks: run it after changing how states are named or followed. When piping test output
+on Windows set `PYTHONIOENCODING=utf-8` (some checks print non-ASCII).
 
 The browser tests (`frontend/e2e/`, Playwright: `make e2e`) run the real app on the hand-made atlas of
 `tests/e2e_atlas.py` and drive the built page: add one there for a flow that crosses the page and the app (the map,

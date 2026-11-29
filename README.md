@@ -84,6 +84,8 @@ Any of these adds screenshots. Screenshots already in the atlas are skipped.
 
 **Maps you have run since:** newer screenshots of a spot will update old areas. A map's icon is removed when the newest screenshots of it show the map without it (a map that's cleared loses its icon). Screenshots taken less than 30 seconds apart count as one moment, and where the detector missed an icon the app looks at the icon row again before calling it gone. So keep screenshotting as you play: the atlas will update as you go.
 
+**Map node states.** Each map node is grey (unreachable), blue (can be pathed to), green (cleared) or red (failed: a city, hall or Unique map), from its newest screenshots, as long as the change could have happened in game (grey → blue → green, blue → red; green and red never change). Map nodes are drawn in their state's colour (a map no screenshot has named the state of keeps its usual colour). Anything else that differs between screenshots of one spot is a detection error: a map's details count such screenshots.
+
 A screenshot that overlaps nothing yet goes to **Waiting** (Atlases tab → Auto-add). Waiting screenshots are retried whenever another one is added, and you can also click **Retry** or **Retry all**.
 
 A screenshot that might be placed wrong is shown on the map, see-through and outlined, while the app asks whether to add it.
@@ -97,7 +99,7 @@ A screenshot that might be placed wrong is shown on the map, see-through and out
 - **Keys:** `+` / `-` zoom, `0` fit, arrows pan, Esc cancels what you were doing (or closes the selection's box).
 - **Map buttons** (top right): zoom, compass, **⤢** fit the whole atlas, **3D** (tilted view with models of maps, towers, citadels, halls and strongholds), full screen.
 - **The side panel** has five tabs: Find, View, Bookmarks (with Route), Atlases (with Auto-add) and Log; it opens on Bookmarks. A narrow panel shows their icons only. The triangle on its edge hides it (and, on the map's edge, brings it back).
-- **Layers** (at the bottom of the side panel, on every tab; it folds away to one line): Ground, Paths, Maps, Icons, Landmarks, Bookmarks, Names, Biomes, Recent, Removed, Routes (on, saved only, off) and Debug marks, plus 3D models while the map is tilted. Under them, the colour legend.
+- **Layers** (at the bottom of the side panel, on every tab; it folds away to one line): Ground, Paths, Maps, Icons, Landmarks, Bookmarks, Names, Biomes, Recent, Removed, Routes (on, saved only, off) and Debug marks, plus 3D models while the map is tilted. Under them, the colour legend, which lists the map node states (grey, blue, green, red) too.
 - **View tab** (two pages: *Map settings* and *3D view settings*; each section folds, all folded at first, and shows what is set in it while folded):
   - **Background:** *Picture* (the stitched screenshots), *Vector* (flat land with the city / stronghold / ground biomes as areas) or *Off*.
   - **Paths:** colour (click the square), width, style (solid / dashed / dotted), and *drawn by at least N%* of the screenshots that show both maps.
@@ -110,8 +112,9 @@ A screenshot that might be placed wrong is shown on the map, see-through and out
   - Search by icon name, City / Hall / Tower, bookmark, `#12` or `map 12`, or `x, y` to go to a spot. The search is loose: words in any order, a typo, letters left out; a map is found by its icons too.
   - One list down to the panel's bottom: tick types to show them; click a type's name to open every one of them within the list (and ring them on the map), click it again to fold it. A search's results are the list's first group. Each result shows the ground around it, where it is, and its map's icons with their counts; *Bookmark all* puts them in one group.
   - *Only what 2+ screenshots show*, *only maps with a ticked icon* and *only potential city maps* narrow the view.
+- **A map's details** (click it) say its state (grey, blue, green or red), when it was last seen and how many screenshots disagree about it.
 - **Screenshots** (the selection's box), or right-click → *Screenshots of this spot*, lists the source screenshots for a spot.
-- **Route** (Bookmarks tab → Route): set where you are (or right-click a map → *I'm here*; *I'm not here* / *Forget my position* takes it back), then right-click a map → *Route here*, or route to the nearest map with an icon. Routes take the fewest maps.
+- **Route** (Bookmarks tab → Route): set where you are (or right-click a map → *I'm here*; *I'm not here* / *Forget my position* takes it back), then right-click a map → *Route here*, or route to the nearest map with an icon. Routes take the fewest maps, and only maps that can still be run: they start on your map whatever its state, then pass grey and blue maps only, never green (cleared) or red (failed) ones. The top bar's *Route* follows the same rule. *Route here from nearest map* (right-click a map) needs no position: it starts on the blue map the fewest maps away.
 - **Map tools** (the tabs in the top bar, styled as the game's stash tabs): what a click on the map does: *Select*, *Route*, *Bookmark*, *I'm here*, *Biome* and *Place* (a screenshot by hand). The tab on is lit; click it again, *Select* or Esc to end it.
 - **Route** (top bar tab): click the map it starts from, then the one it goes to; then *Track now* (the Route page shows the route as a card, its ends, its maps and how many are left with a bar, and its maps as steps: run, where you are, next; *Next map* moves you on) or *Save route…* (a bookmark: a click lights it up and fits it in view). Right-click a saved route: *Start tracking now*, or *Adjust route*: click a map to add it (past an end the route goes on; off its side it gets a branch, run where it splits off), right-click one to take it off (the bigger piece of the route stays: a map at an end goes alone). Every route (Route here, the nearest map, Route in the top bar, a saved route) is tracked the same way. *End* on the note over the map, or Esc, ends a map mode. *Next map* moves your position (*You are here*) on with it. The **Routes** layer button goes on → saved only → off.
 - **Timelapse** (the tab at the map's bottom right): the atlas being made as a timelapse, by time or swept out from where you started (spiral / distance / scan lines), with a camera that follows. **Record video** saves it as a `.webm` file.
@@ -167,7 +170,7 @@ A screenshot that might be placed wrong is shown on the map, see-through and out
 
 ## For developers
 
-**Test data.** The GitHub repository has a trimmed test set in `atlas_test_data/` (about 500 MB: 20 hand-labelled screenshots with their truth, 115 crawl screenshots and two finished test atlases). It is stored with Git LFS and is **not** downloaded by a normal clone or by *Download ZIP*, so players only get the program. To get it:
+**Test data.** The GitHub repository has a trimmed test set in `atlas_test_data/` (about 1.1 GB: 20 hand-labelled screenshots with their truth, 115 crawl screenshots, two finished test atlases, and `map_state_change`: 119 screenshots of one area before and after running maps, with their atlas and hand-checked map node states). It is stored with Git LFS and is **not** downloaded by a normal clone or by *Download ZIP*, so players only get the program. To get it:
 
 ```bash
 git lfs install
@@ -182,11 +185,12 @@ The tests look for the data in `ATLAS_TEST_DATA` (environment variable) if set, 
 
 Run these from this folder:
 
-- `python -m grand_project.detect score` scores the detector on the hand-labelled screenshots; `python -m grand_project.detect train` retrains it into the database. Both need the test data. `make evaluate_detector` runs the score; `make pr_precheck` runs everything to check before a pull request.
+- `python -m grand_project.detect score` scores the detector on the hand-labelled screenshots, and their map node states too when a hand-checked `states.json` lies next to them; `python -m grand_project.detect train` retrains it into the database. Both need the test data. `make evaluate_detector` runs the score; `make pr_precheck` runs everything to check before a pull request.
 - `python -m grand_project.builder add --atlas X.json --image FOLDER` builds an atlas without the window.
 - `python -m tools.atlas_marks` checks the detector against all hand-drawn mark layers and true paths.
 - `python -m grand_project.detect train` also retrains the City check (a city's map node always stands on a brass barrel) from screenshots plus a `cities_truth.json` listing each city's map node (`CITY_TRUTH_SETS`); it prints a fair score first and saves `references/city_barrel.npz`. `python -m grand_project.detect train_cities [FOLDER ...]` retrains only that.
 - `python -m tools.import_poe2db_art` adds poe2db's Map Content art (`references/poe2db_icons/`) as icon pictures for types with no on-screen example yet, so rare icons can still be named.
+- `python -m tools.node_state_sheet` checks map node states by hand and makes the state namer's pictures. `sheet FOLDER` makes contact sheets of a folder's map nodes, grouped by the state proposed for each (`runs/node_state_sheets/<folder>/`); write what is wrong into its `corrections.txt` (`S12 green`; `S40 none`: not a map node, or its state can't be told), then `save FOLDER` writes the folder's `states.json`. `freeze` makes the pictures (`references/node_states.npz`) from the `states.json` of the `NODE_STATE_SETS` folders (`atlas_test_data/map_state_change/*`; never the hand-labelled truth screenshots, which `detect score` scores the states on). `score FOLDER [--pictures FILE]` scores the namer at a folder's hand-checked positions, and `freeze --leave-out FOLDER --to FILE` makes pictures without that folder, so it is scored unseen. After a freeze, the next check names every saved screenshot's states again from its picture, without detecting it again.
 - `python -m tools.make_hud_mask SCREENSHOT` rebuilds `references/hud_mask_full.png` from a 1920×1080 atlas screenshot taken over black unexplored fog (everything not black is interface).
 - `python -m tools.poe_art --ui "<the game's exported UI folder>"` remakes the page's pictures built from the game's interface art in `frontend/src/assets/poe/`: the stash tabs and the bar they stand on (recoloured and textured), the panels' frame and their dark grain; `--trim PICTURE` copies a single game picture cut to its art.
 - Tests: `pytest` (or `make test`, `tests/Run all tests.bat`, `tests/run_all_tests.sh`); one file with `pytest tests/test_atlas_builder.py`. `pytest -m slow` adds the long one; see `tests/conftest.py`. The app's tests (`test_app_session.py`, `test_app_server.py`, the tile tests) use hand-made atlases and need no test data.
@@ -199,8 +203,8 @@ Run these from this folder:
 |---|---|
 | `paths.py` | every folder location (atlases, references, user data, test data) |
 | `core/` | screenshots and their geometry, placing a screenshot (`register.py`), terrain matching, the atlas file (`atlas.py`), joining groups of waiting screenshots (`islands.py`), the clean map (`seams.py`) |
-| `detect/` | the screenshot detector: maps, badges, landmarks, path dashes, fortress walls, the stored models, training |
-| `finalize/` | the atlas-wide check after screenshots are added: path evidence, map rules, settlements, local re-checks |
+| `detect/` | the screenshot detector: maps, badges, landmarks, path dashes, fortress walls, the stored models, training; each map node's state from stored pictures (`node_states.py`) |
+| `finalize/` | the atlas-wide check after screenshots are added: path evidence, map rules, map node states over time (`states.py`), icons over time (`icon_time.py`), settlements, local re-checks |
 | `builder.py` | detecting and adding screenshots (also a command line) |
 | `cities.py`, `towers.py` | city types and biomes; hand-made tower / stronghold rules |
 | `app/` | the app: `server.py` (the local web server: JSON API, event stream, tiles, the page), `session.py` (the open atlas; each other file is one part of it: adding, auto-add, map image, edits, bookmarks, Find, replay, debug marks) |
