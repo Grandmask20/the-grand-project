@@ -401,3 +401,20 @@ def capture_time(frame: dict) -> float | None:
         return Path(frame["path"]).stat().st_mtime
     except (OSError, KeyError):
         return None
+
+
+def time_order(times: list[float | None]) -> list[int]:
+    """Screenshot indices by when they were taken; ones without a time keep their place after the timed one before.
+
+    Args:
+        times: capture_time of each screenshot, in placement order.
+
+    Returns:
+        Indices into times.
+    """
+    last = float("-inf")
+    keys = []
+    for i, t in enumerate(times):  # untimed: right after the screenshot placed before it
+        last = t if t is not None else last
+        keys.append((last if t is None else t, t is None, i))
+    return [k[2] for k in sorted(keys)]
