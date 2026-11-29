@@ -71,6 +71,7 @@ from .frame import (  # noqa: F401
     row_bases,
     scale_screenshot,
     screenshots_in,
+    time_order,
     write_png,
 )
 from .geometry import (  # noqa: F401

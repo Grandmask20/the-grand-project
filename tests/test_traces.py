@@ -113,7 +113,7 @@ def test_the_box_of_the_map_node_a_screenshot_found_at_a_spot(tmp_path):
     ]
     record = {"nodes": nodes, "edges": [], "dash_pts": [], "amber_pts": [], "seen_grid": ["1"], "wall_grid": ["0"]}
     (tmp_path / f"{sha[:16]}_{DETECTOR_ID}.json").write_text(json.dumps(record))
-    atlas = SimpleNamespace(frames_dir=tmp_path)
+    atlas = SimpleNamespace(frames_dir=tmp_path, image=lambda path: None)  # (no picture: its states stay as saved)
     f = {"sha": sha, "path": "shot.png"}
     traces._SAVED.pop(sha, None)
     try:
