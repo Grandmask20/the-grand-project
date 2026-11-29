@@ -75,14 +75,26 @@ function routeMaps(id: string, from: From, geo: Geo, layout?: Record<string, unk
 	} as Spec;
 }
 
-/** The route: a green line edged in black (`route`) with dark dashes marching along it toward where it goes
- * (`route-dash`, RouteLayers animates them), its maps ringed (`route-nodes`), and the runner walking it
- * (`route-runner`). */
-export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec; here: Spec; runner: Spec } {
+/** The route: the way ahead a green line edged in black (`route`) with dark dashes marching along it toward where it
+ * goes (`route-dash`, RouteLayers animates them), the part run greyed (`route-run`, on a route tracked), its maps
+ * ringed (`route-nodes`), the next map ringed as the runner (`route-next`: the Route page's "next" wears the same dot),
+ * and the runner walking to it (`route-runner`). */
+export function routeLayers(
+	geo: Geo,
+	on: boolean,
+): { run: Spec; line: Spec[]; nodes: Spec; here: Spec; next: Spec; runner: Spec } {
 	const shown = { visibility: visibility(on) };
+	const layout = { ...shown, ...ROUND };
 	return {
+		run: {
+			id: "route-run",
+			type: "line",
+			source: "route-run",
+			layout,
+			paint: { "line-color": "#8a8a8a", "line-width": 4, "line-opacity": 0.6 },
+		},
 		line: [
-			...routeLine("route", { source: "route" }, { ...shown, ...ROUND }),
+			...routeLine("route", { source: "route" }, layout),
 			{
 				id: "route-dash",
 				type: "line",
@@ -104,6 +116,19 @@ export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec;
 				"circle-opacity": 0.55,
 				"circle-stroke-color": "#000000",
 				"circle-stroke-width": 2,
+			},
+		},
+		// the next map (on a route tracked): ringed white and dark green, as the runner walking to it
+		next: {
+			id: "route-next",
+			type: "circle",
+			source: "route-next",
+			layout: { visibility: visibility(on) },
+			paint: {
+				"circle-radius": ringRadius(geo, 1),
+				"circle-opacity": 0,
+				"circle-stroke-color": "#ffffff",
+				"circle-stroke-width": 3,
 			},
 		},
 		// the runner: a white dot walking the route (to the next map, on a route tracked)

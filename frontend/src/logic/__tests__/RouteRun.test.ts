@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alongLine, DASH_MS, DASHES, dashAt, runLeg } from "@/logic/RouteRun";
+import { alongLine, DASH_MS, DASHES, dashAt, routeParts, runLeg } from "@/logic/RouteRun";
 
 describe("RouteRun", () => {
 	it("the dashes step on with time and go round", () => {
@@ -13,6 +13,18 @@ describe("RouteRun", () => {
 		expect(runLeg([1, 2, 3, 4], undefined)).toEqual([1, 2, 3, 4]);
 		expect(runLeg([1, 2, 3, 4], 3)).toEqual([]); // (at the end: nowhere left to go)
 		expect(runLeg([7], undefined)).toEqual([]);
+	});
+
+	it("tracked, the runner walks to the Route page's next map: past the maps run again on the way back from a branch", () => {
+		const branch = [1, 2, 3, 2, 4]; // (a branch to 3, back over 2, on to 4)
+		expect(runLeg(branch, 2)).toEqual([3, 2, 4]); // (2 is run: the next map is 4)
+		expect(runLeg(branch, 4)).toEqual([]);
+	});
+
+	it("a route's parts: tracked, the maps run up to yours and the way ahead from it; not tracked, all ahead", () => {
+		expect(routeParts([1, 2, 3, 4], 2)).toEqual({ run: [1, 2, 3], ahead: [3, 4] });
+		expect(routeParts([1, 2, 3, 4], 0)).toEqual({ run: [1], ahead: [1, 2, 3, 4] }); // (from your position: none run)
+		expect(routeParts([1, 2, 3, 4], undefined)).toEqual({ run: [], ahead: [1, 2, 3, 4] });
 	});
 
 	it("a point along a line by its length", () => {
