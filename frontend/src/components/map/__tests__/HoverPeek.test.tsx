@@ -1,9 +1,9 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { HoverPeek } from "@/components/map/HoverPeek";
+import { HoverPeek, nearestSpot } from "@/components/map/HoverPeek";
 import { useAppStore } from "@/store/AppStore";
 import { types } from "@/test/Fixtures";
-import { features, renderOnMap } from "@/test/RenderOnMap";
+import { features, geo, renderOnMap } from "@/test/RenderOnMap";
 
 vi.mock("react-map-gl/maplibre", () => import("@/test/ReactMapGlMock"));
 
@@ -65,5 +65,27 @@ describe("HoverPeek", () => {
 		over(fm, 2);
 		expect(screen.queryByRole("tooltip")).toBeNull();
 		act(() => useAppStore.getState().setMode({ kind: "normal" }));
+	});
+
+	it("in 3D (tilted: no flat layer to ask), the map whose spot is nearest the mouse on the screen", async () => {
+		const { fm } = setup();
+		await new Promise((r) => setTimeout(r, 50));
+		act(() => fm.map.jumpTo({ pitch: 50 }));
+		const at = fm.map.project(geo.toLngLat(10, 0)); // (map 2's spot on the screen)
+		act(() => fm.fire("mousemove", { point: { x: at.x + 5, y: at.y - 4 }, originalEvent: { buttons: 0 } }));
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Map #2");
+		expect(fm.map.queryRenderedFeatures).not.toHaveBeenCalled();
+		act(() => fm.fire("mousemove", { point: { x: at.x + 300, y: at.y + 300 }, originalEvent: { buttons: 0 } }));
+		expect(screen.queryByRole("tooltip")).toBeNull(); // (nothing near)
+	});
+
+	it("the nearest spot within reach, or none", () => {
+		const spots: [number, number, number][] = [
+			[1, 0, 0],
+			[2, 10, 0],
+		];
+		expect(nearestSpot(spots, 7, 0, 18)).toBe(2);
+		expect(nearestSpot(spots, 2, 1, 18)).toBe(1);
+		expect(nearestSpot(spots, 100, 100, 18)).toBeNull();
 	});
 });
