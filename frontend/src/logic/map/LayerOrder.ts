@@ -16,10 +16,14 @@ export const LAYER_ORDER = [
 	"biomes-line",
 	"recent",
 	"paths",
+	"heat", // Find's heatmap: over the paths, under the maps
+	"hover-lines", // hover peek: the hovered map's paths, under the maps
 	"removed",
 	"saved-routes", // routes saved with the bookmarks: under the one tracked
+	"route-run", // the part of a route tracked already run, greyed: under the way ahead
 	"route-casing",
 	"route",
+	"route-dash", // the route's dashes marching along it
 	"icons",
 	"maps",
 	"maps-square",
@@ -29,8 +33,12 @@ export const LAYER_ORDER = [
 	"highlight",
 	"hits-edge",
 	"hits",
+	"hover-maps", // hover peek: the hovered map and its neighbours ringed
+	"box-picked", // the maps a shift-drag box picked
 	"route-nodes",
 	"route-here", // the map you are on, on a route tracked
+	"route-next", // the next map, ringed as the runner walking to it
+	"route-runner", // the dot walking the route
 	"fog-picture", // the timelapse's fog: over the map's own layers, so it hides what isn't revealed yet
 	"outline", // the screenshots coming in, over the fog
 	"ground-fade-gl", // the 3D view: the ground fading out far off, over the flat layers and under the 3D ones
@@ -42,7 +50,9 @@ export const LAYER_ORDER = [
 	"marks-line",
 	"marks-dashed",
 	"marks-point",
-	"route-lit", // a saved route clicked in Bookmarks: lit up as a selection
+	"route-lit-casing", // a saved route clicked in Bookmarks (or adjusted): the route planner's look, lit up
+	"route-lit",
+	"route-lit-dash",
 	"route-lit-maps",
 	"selected-path",
 	"ghost-picture", // the screenshot placed by hand and a question's: under the selection ring

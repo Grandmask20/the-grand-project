@@ -1,9 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { AppQueryKeys } from "@/api/AppQueryKeys";
 import { BookmarkAll, iconGroups, ResultRows, rowTitle } from "@/components/find/ResultRows";
 import type { ResultRow } from "@/domain/find/SearchResult";
 import { useAppStore } from "@/store/AppStore";
-import { nodeInfo, state } from "@/test/Fixtures";
+import { bookmarks, nodeInfo, state } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
 
 const rows = [
@@ -71,13 +72,17 @@ describe("ResultRows", () => {
 	});
 
 	it("Bookmark all puts all but bookmarks into a group", async () => {
-		const { user, calls } = renderWithApp(<BookmarkAll rows={rows} name="breach" />, {
+		const { user, calls, queryClient } = renderWithApp(<BookmarkAll rows={rows} name="breach" />, {
 			"POST /api/bookmarks/all": { added: 2, skipped: 0 },
+			"GET /api/bookmarks": bookmarks,
 		});
+		await waitFor(() => expect(queryClient.getQueryData(AppQueryKeys.bookmarks)).toBeDefined());
 		await user.click(screen.getByRole("button", { name: "Bookmark all" }));
 		const prompt = useAppStore.getState().prompt;
 		expect(prompt?.label).toBe("Bookmark all 2 results into group:");
 		expect(prompt?.value).toBe("breach");
+		// the groups there are to pick from, as Add bookmark's (user: box select's Bookmark all asked for a name only)
+		expect(prompt?.options).toEqual(["Boss", "Farm", "Other"]);
 		prompt?.onOk("");
 		await waitFor(() =>
 			expect(calls.find((c) => c.path === "/api/bookmarks/all")?.body).toEqual({

@@ -138,6 +138,12 @@ export interface AppStoreState {
 	clearFind: () => void;
 	highlight: string | null;
 	setHighlight: (type: string | null) => void;
+	/** Find's heatmap: the icon whose maps glow where they are many (null: off). */
+	heat: string | null;
+	setHeat: (icon: string | null) => void;
+	/** The maps a shift-drag box picked (BoxSelect): ringed, with a bar to bookmark them all. */
+	boxPicked: number[];
+	setBoxPicked: (ids: number[]) => void;
 	mode: MapMode;
 	/** A map mode starts or ends; none starts while the timelapse is open (user: Route, then the timelapse, and a
 	 * click in it took a map). */
@@ -147,6 +153,9 @@ export interface AppStoreState {
 	/** A spot to show; clearTop: the window's y above which it would be hidden (a box over the map's top). */
 	fly: { x: number; y: number; px?: number; clearTop?: number; n: number } | null;
 	flyTo: (x: number, y: number, px?: number, clearTop?: number) => void;
+	/** A bookmark group's tour (BookmarkTour): the camera flying from one bookmark to the next. */
+	tour: { group: string; at: number } | null;
+	setTour: (tour: { group: string; at: number } | null) => void;
 	fitAtlas: number;
 	requestFit: () => void;
 	/** Fit an area of the atlas in the view (a saved route: its whole line, with room round it). */
@@ -309,6 +318,10 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 		set({ findText: "", query: "", listed: null, highlight: null, goto: null, results: [], resultsTitle: "" }),
 	highlight: null,
 	setHighlight: (highlight) => set({ highlight }),
+	heat: null,
+	setHeat: (heat) => set({ heat }),
+	boxPicked: [],
+	setBoxPicked: (boxPicked) => set({ boxPicked }),
 	mode: { kind: "normal" },
 	// refused while the timelapse is open, and said so (user: it was dropped without a word, not even in the log)
 	setMode: (mode) =>
@@ -320,6 +333,8 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	lassoAsked: false,
 	fly: null,
 	flyTo: (x, y, px, clearTop) => set((s) => ({ fly: { x, y, px, clearTop, n: (s.fly?.n ?? 0) + 1 } })),
+	tour: null,
+	setTour: (tour) => set({ tour }),
 	fitAtlas: 0,
 	requestFit: () => set((s) => ({ fitAtlas: s.fitAtlas + 1 })),
 	fitTo: null,

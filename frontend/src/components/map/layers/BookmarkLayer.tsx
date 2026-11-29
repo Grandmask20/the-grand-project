@@ -84,7 +84,7 @@ export function BookmarkLayer() {
 			...(r.legs ?? []).flatMap((l) => l.maps.map((p) => point(at(p)))),
 		]);
 	}, [geo, bookmarks, litId, replaying]);
-	const litSpecs = useMemo(() => litRouteLayers(geo, meta), [geo, meta]);
+	const litSpecs = useMemo(() => litRouteLayers(geo), [geo]);
 
 	return (
 		<>

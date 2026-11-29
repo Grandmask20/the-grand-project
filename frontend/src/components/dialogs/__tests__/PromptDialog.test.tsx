@@ -33,13 +33,15 @@ describe("PromptDialog", () => {
 		expect(onOk).toHaveBeenCalledWith("");
 	});
 
-	it("offers the given choices", () => {
-		useAppStore.getState().ask({ title: "Move", label: "Group", value: "", options: ["Boss", "Farm"], onOk: vi.fn() });
-		const { baseElement } = render(<PromptDialog />);
-		expect([...baseElement.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"))).toEqual([
-			"Boss",
-			"Farm",
-		]);
+	it("offers the given choices in a dropdown, as Add bookmark's group: pick one, or type a new one", async () => {
+		const onOk = vi.fn();
+		useAppStore.getState().ask({ title: "Move", label: "Group", value: "", options: ["Boss", "Farm"], onOk });
+		render(<PromptDialog />);
+		await userEvent.click(screen.getByRole("button", { name: "Show the choices" }));
+		expect(screen.getByRole("button", { name: "Boss" })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Farm" }));
+		await userEvent.click(screen.getByRole("button", { name: "OK" }));
+		expect(onOk).toHaveBeenCalledWith("Farm");
 	});
 
 	it("cancel hands back nothing", async () => {
