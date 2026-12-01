@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Meta, ReplaySettings } from "@/domain/app/Meta";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useGeo } from "@/hooks/map/UseGeo";
+import { useCloseTimelapse } from "@/hooks/replay/UseCloseTimelapse";
 import { useFrames } from "@/hooks/replay/UseFrames";
 import { cameraTarget, counts, ease, stepFrom, stepsPerSecond } from "@/logic/Replay";
 import {
@@ -48,6 +49,7 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 	const replay = useAppStore((s) => s.replay);
 	const patch = useAppStore((s) => s.patchReplay);
 	const setReplay = useAppStore((s) => s.setReplay);
+	const close = useCloseTimelapse(); // (a recording and an export end with it: below)
 	const showError = useAppStore((s) => s.showError);
 	const map = useAppStore((s) => s.map);
 	const frames = useFrames(!!replay);
@@ -254,11 +256,6 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 		rec.start(250);
 		patch({ recording: true, pos: 0, playing: true });
 		moveCamera(0, 1);
-	};
-
-	const close = async () => {
-		setReplay(null); // (a recording and an export end with it: above)
-		await app.closeReplay().catch(showError);
 	};
 
 	const sel = (label: string, key: keyof ReplaySettings, values: string[], disabled = false) => (

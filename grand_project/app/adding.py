@@ -40,6 +40,7 @@ from .constants import (
     RECHECK_CLEAN_S,
     RECHECK_DETECT_S,
     RECHECK_TIMING_MIN,
+    TIMELAPSE_HOLD_S,
     UNDO_KEEP,
     VERSION,
     WATCH_BATCH,
@@ -273,7 +274,7 @@ class AddingMixin:
             raise ValueError("no screenshots to re-check")
         self._queue_job([], "recheck_all", gen=self.generation)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def undo_last(self) -> list[str]:
         """Remove the screenshots added last (an "undo" job).
 
@@ -291,7 +292,7 @@ class AddingMixin:
         self._queue_job([], "undo")
         return names
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def retry_waiting(self, indices: list[int] | None = None) -> int:
         """Search again for waiting screenshots (all, or those at these places in the waiting list).
 
@@ -531,6 +532,11 @@ class AddingMixin:
         """Run queued jobs one at a time, forever (auto-add jobs that arrived meanwhile run as one batch)."""
         while True:
             paths, mode, gen = self._jobs.get()
+            # the timelapse in view: the job waits until it is closed, so nothing changes the atlas it shows (user)
+            if self.timelapse_open():
+                self.events.log("adding waits until the timelapse is closed")
+                while self.timelapse_open() and not self._closing:
+                    time.sleep(TIMELAPSE_HOLD_S)
             jobs = 1
             if mode == "watch":
                 paths = list(paths)

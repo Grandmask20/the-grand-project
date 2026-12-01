@@ -333,6 +333,9 @@ MAP_ICON_REACH = 45.0  # an icon whose base is this close to a map deleted by ha
 
 
 # --- replay / timelapse (app.replay and the page's timelapse player), and colouring screenshots by when taken
+# the timelapse only shows the atlas (user: a view only mode): an edit that would change it in view is refused so
+TIMELAPSE_VIEW_ONLY = "the timelapse only shows the atlas: close it to change the atlas"
+TIMELAPSE_HOLD_S = 0.25  # s: a job queued while the timelapse is open looks this often whether it is closed yet
 REPLAY_TYPES = ("by time", "spiral", "distance", "scan lines")  # the order things are revealed in
 # (by placement was dropped: by time covers it, user). Scan lines: columns from the right, each top to bottom.
 REPLAY_REVEALS = ("screenshots", "area")  # spiral / distance / scan lines: whole screenshots, or a smooth sweep

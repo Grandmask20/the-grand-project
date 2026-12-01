@@ -62,6 +62,45 @@ describe("BoxSelect", () => {
 		expect(useAppStore.getState().boxPicked).toEqual([]);
 	});
 
+	it("Esc during a drag lets it go: letting go of the mouse picks nothing (CodeRabbit)", async () => {
+		const { fm } = renderOnMap(<BoxSelect />, { "GET /api/graph": graph });
+		const el = fm.map.getCanvasContainer();
+		(fm.map as unknown as { project: () => { x: number; y: number } }).project = () => ({ x: 500, y: 400 });
+		await new Promise((r) => setTimeout(r, 50));
+		mouse(el, "mousedown", 450, 350, { button: 0, shiftKey: true });
+		mouse(window, "mousemove", 560, 470);
+		act(() => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		});
+		expect(screen.queryByTestId("box-select")).toBeNull();
+		mouse(window, "mouseup", 560, 470);
+		expect(useAppStore.getState().boxPicked).toEqual([]);
+	});
+
+	it("Un-bookmark all done lets its own picks go, not a box drawn meanwhile (CodeRabbit)", async () => {
+		let answer: (v: unknown) => void = () => {};
+		const marks = {
+			groups: [
+				{
+					name: "Boss",
+					hidden: false,
+					items: [{ id: 5, name: "a", note: "", x: 1, y: 1, created: "", hidden: false, shown: true, map: 1 }],
+				},
+			],
+		};
+		const { user } = renderOnMap(<BoxSelect />, {
+			"GET /api/graph": graph,
+			"GET /api/bookmarks": marks,
+			"POST /api/bookmarks/delete": () => new Promise((r) => (answer = r)),
+		});
+		act(() => useAppStore.getState().setBoxPicked([1, 2]));
+		await user.click(await screen.findByRole("button", { name: "Un-bookmark all" }));
+		act(() => useAppStore.getState().confirm?.onYes());
+		act(() => useAppStore.getState().setBoxPicked([3])); // (a new box while it saves)
+		await act(async () => answer({ deleted: ["a"] }));
+		expect(useAppStore.getState().boxPicked).toEqual([3]);
+	});
+
 	it("its x lets the picked maps go", async () => {
 		renderOnMap(<BoxSelect />, { "GET /api/graph": graph });
 		act(() => useAppStore.getState().setBoxPicked([1, 2]));
@@ -115,5 +154,18 @@ describe("BoxSelect", () => {
 		act(() => useAppStore.getState().setBoxPicked([1]));
 		await screen.findByRole("toolbar", { name: "Maps picked" });
 		expect(screen.queryByRole("button", { name: "Un-bookmark all" })).toBeNull();
+	});
+
+	it("while the timelapse is open, a Shift-drag draws no box and picks nothing (it takes the map: user)", async () => {
+		const { fm } = renderOnMap(<BoxSelect />, { "GET /api/graph": graph });
+		const el = fm.map.getCanvasContainer();
+		(fm.map as unknown as { project: () => { x: number; y: number } }).project = () => ({ x: 500, y: 400 });
+		await new Promise((r) => setTimeout(r, 50));
+		act(() => useAppStore.setState({ replay: { plan: {} as never, pos: 0, playing: false, recording: false } }));
+		mouse(el, "mousedown", 450, 350, { button: 0, shiftKey: true });
+		mouse(window, "mousemove", 560, 470);
+		expect(screen.queryByTestId("box-select")).toBeNull();
+		mouse(window, "mouseup", 560, 470);
+		expect(useAppStore.getState().boxPicked).toEqual([]);
 	});
 });

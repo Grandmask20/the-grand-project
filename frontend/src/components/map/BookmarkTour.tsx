@@ -180,6 +180,8 @@ function useArrived(id: number | undefined): boolean {
 		map.on("moveend", end);
 		return () => {
 			map.off("moveend", end);
+			// (a stop come back to waits for its new flight: Next then Back kept the old arrival, CodeRabbit)
+			setArrived(undefined);
 		};
 	}, [map, id]);
 	return !map || !mapAlive(map) || arrived === id;

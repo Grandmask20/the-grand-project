@@ -318,6 +318,8 @@ class BookmarksMixin:
         Raises:
             ValueError: With no atlas open or no name.
         """
+        if why := self.edit_refused():  # (the timelapse in view: user)
+            raise ValueError(why)
         if not self.atlas:
             raise ValueError("open an atlas first")
         if not name.strip():
@@ -581,7 +583,7 @@ class BookmarksMixin:
                 self.events.publish("bookmarks", None)
         return len(gone)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def fold_groups(self, names: list[str], folded: bool) -> None:
         """Fold groups shut in the Bookmarks tab, or open them (kept per atlas: user: Fold all was forgotten).
 
@@ -597,7 +599,7 @@ class BookmarksMixin:
         self.events.log(f"{'Folded' if folded else 'Opened'} bookmark group(s): {', '.join(sorted(set(names)))}")
         self.events.publish("bookmarks", None)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def toggle_group(self, g: str) -> None:
         """Hide a group on the map, or show it again (kept per atlas in the settings).
 
@@ -613,7 +615,7 @@ class BookmarksMixin:
         self.events.log(f"bookmark group {g!r} {'hidden' if g in cur else 'shown'} on the map")
         self.events.publish("bookmarks", None)  # (drawn by the page: no tiles made again, user: it was slow)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def toggle_bookmark(self, i: int) -> None:
         """Hide one bookmark on the map, or show it again; in a hidden group, the group is shown and only this
         bookmark of it.

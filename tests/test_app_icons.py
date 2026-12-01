@@ -237,3 +237,13 @@ def test_a_ring_measured_on_two_threads_at_once_is_there_for_both(monkeypatch):
         t.join()
     assert len(got) == 2 and all(g is not None for g in got)
     icons._FRAMES.clear()
+
+
+def test_the_ring_cache_keeps_only_the_current_art_versions_rings():
+    """Each art change measured the rings anew and kept every earlier version's for good (CodeRabbit)."""
+    icons._FRAMES.clear()
+    icons._FRAMES[("an older version", "special")] = None
+    icons._frame("special")
+    assert ("an older version", "special") not in icons._FRAMES
+    assert (icons.icon_art_version(), "special") in icons._FRAMES
+    icons._FRAMES.clear()

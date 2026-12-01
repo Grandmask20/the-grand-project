@@ -1,5 +1,6 @@
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
+import { useCloseTimelapse } from "@/hooks/replay/UseCloseTimelapse";
 import { useAppStore } from "@/store/AppStore";
 
 /**
@@ -13,15 +14,12 @@ export function TimelapseTab() {
 	const replay = useAppStore((s) => s.replay);
 	const setReplay = useAppStore((s) => s.setReplay);
 	const showError = useAppStore((s) => s.showError);
+	const closeTimelapse = useCloseTimelapse();
 	if (!state?.atlas?.shots) return null;
 	const open = !!replay;
 
 	const toggle = async () => {
-		if (useAppStore.getState().replay) {
-			setReplay(null);
-			await app.closeReplay().catch(showError);
-			return;
-		}
+		if (useAppStore.getState().replay) return closeTimelapse();
 		try {
 			const plan = await app.openReplay();
 			setReplay({ plan, pos: plan.n_steps, playing: false, recording: false });

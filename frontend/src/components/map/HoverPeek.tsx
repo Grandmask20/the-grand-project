@@ -51,10 +51,11 @@ export function HoverPeek() {
 	const [hover, setHover] = useState<{ id: number; x: number; y: number; path?: boolean } | null>(null);
 	// the selected map has no tip (its box says it), the others still do (user): a click selecting the map under the
 	// mouse takes its tip away at once
-	const selectedMap = useAppStore((s) => (s.selected?.kind === "node" ? s.selected.id : null));
+	// (a path too: its tip stayed when the path was selected, CodeRabbit)
+	const selected = useAppStore((s) => (s.selected ? `${s.selected.kind} ${s.selected.id}` : null));
 	useEffect(() => {
-		if (selectedMap !== null) setHover((h) => (h && !h.path && h.id === selectedMap ? null : h));
-	}, [selectedMap]);
+		if (selected) setHover((h) => (h && `${h.path ? "path" : "node"} ${h.id}` === selected ? null : h));
+	}, [selected]);
 
 	// what is under the mouse, with the maps as they are when it moves (the listeners stay on through a refetch)
 	const move = useEffectEvent((e: MapLayerMouseEvent) => {
@@ -104,23 +105,21 @@ export function HoverPeek() {
 	});
 	useEffect(() => {
 		const onMove = (e: MapLayerMouseEvent) => move(e);
+		// gone: the mouse off the map; the camera moving under a still mouse (a zoom, a pan, a flight: the map it showed
+		// moved away from the mouse, CodeRabbit; the next move of the mouse finds what is there); a right-click (the
+		// menu shows the tip itself: MapMenu)
 		const out = () => setHover(null);
-		// zoomed out past it with the mouse still: the tip goes
-		const zoomed = () => {
-			if (geo.pxPerUnit(map.getZoom()) < STYLE_PX) setHover(null);
-		};
 		map.on("mousemove", onMove);
 		map.on("mouseout", out);
-		map.on("zoom", zoomed);
-		// a right-click: the menu shows the tip itself (MapMenu)
+		map.on("movestart", out);
 		map.on("contextmenu", out);
 		return () => {
 			map.off("mousemove", onMove);
 			map.off("mouseout", out);
-			map.off("zoom", zoomed);
+			map.off("movestart", out);
 			map.off("contextmenu", out);
 		};
-	}, [map, geo]);
+	}, [map]);
 
 	const id = hover && !hover.path ? hover.id : null;
 	const pathEnds = hover?.path ? graph?.pathEnds(hover.id) : undefined;

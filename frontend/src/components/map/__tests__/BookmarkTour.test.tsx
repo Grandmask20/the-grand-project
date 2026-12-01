@@ -194,6 +194,8 @@ describe("BookmarkTour", () => {
 		};
 		return { ...view, fm, flight };
 	};
+	const userEventNext = () => act(async () => screen.getByRole("button", { name: "Next" }).click());
+	const userEventBack = () => act(async () => screen.getByRole("button", { name: "Back" }).click());
 	const item = (name: string) => document.querySelector<HTMLElement>(`[data-k][title="${name}"]`);
 	const frame = (name: string, kind: string) =>
 		(item(name)?.querySelector(`[data-frame="${kind}"]`) as HTMLElement | null)?.style.opacity;
@@ -261,6 +263,21 @@ describe("BookmarkTour", () => {
 		flight(3, 2000, "moveend");
 		act(() => vi.advanceTimersByTime(0));
 		expect(useAppStore.getState().tour?.playing).toBe(false); // there: the round over (app check: it stopped as it set off)
+	});
+
+	it("a stop come back to before the camera got on waits for its new flight (CodeRabbit)", async () => {
+		const { flight } = await onFarMap();
+		const bar = screen.getByRole("toolbar", { name: "Bookmark tour" });
+		flight(1, 0, "moveend"); // (stop 1 reached)
+		await userEventNext();
+		await userEventBack(); // (back before stop 2 was reached)
+		vi.useFakeTimers();
+		act(() => screen.getByRole("button", { name: "Play" }).click());
+		act(() => vi.advanceTimersByTime(TOUR_SECS * 2000));
+		expect(bar).toHaveTextContent("stop 1 of 3"); // (its new flight not over: no wait counted)
+		flight(1, 0, "moveend");
+		act(() => vi.advanceTimersByTime(TOUR_SECS * 1000));
+		expect(bar).toHaveTextContent("stop 2 of 3");
 	});
 
 	it("a group with no bookmark left: the tour ends", async () => {

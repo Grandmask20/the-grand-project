@@ -29,4 +29,14 @@ describe("useGoToMap", () => {
 		await waitFor(() => expect(useAppStore.getState().selected).toMatchObject({ kind: "node", id: 7 }));
 		expect(calls.find((c) => c.path === "/api/info")?.params).toEqual({ kind: "node", id: 7 });
 	});
+
+	it("with the maps not in yet, flies to where the map's details say once they came (CodeRabbit)", async () => {
+		const { user } = renderWithApp(<Go />, {
+			"GET /api/graph": () => new Promise(() => {}), // (never comes)
+			"GET /api/info": { ...nodeInfo, id: 7, x: 40, y: 60 },
+		});
+		await user.click(screen.getByRole("button", { name: "go" }));
+		await waitFor(() => expect(useAppStore.getState().fly).toMatchObject({ x: 40, y: 60, px: 1 }));
+		expect(useAppStore.getState().selected).toMatchObject({ kind: "node", id: 7 });
+	});
 });

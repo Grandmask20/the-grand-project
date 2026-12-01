@@ -10,6 +10,7 @@ import type { Bookmark, Bookmarks, SavedRoute } from "@/domain/bookmarks/Bookmar
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useMeta } from "@/hooks/app/UseMeta";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
+import { useStartTour } from "@/hooks/bookmarks/UseStartTour";
 import { routeBox, routeTitle } from "@/hooks/map/UseRoutes";
 import { bookmarkLook, type Look } from "@/logic/BookmarkLook";
 import { useAppStoreCalm } from "@/store/AppStore";
@@ -45,6 +46,7 @@ export function BookmarksTab() {
 	// an empty group)
 	const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
 	const s = useAppStoreCalm();
+	const startTour = useStartTour();
 	const [routeMenu, setRouteMenu] = useState<{
 		x: number;
 		y: number;
@@ -277,7 +279,7 @@ export function BookmarksTab() {
 							</button>
 							{/* its tour: the camera from one bookmark to the next (BookmarkTour) */}
 							{g.items.some((b) => !b.route) && (
-								<RowAction label={`Tour ${g.name}`} onClick={() => s.startTour(g.name)}>
+								<RowAction label={`Tour ${g.name}`} onClick={() => startTour(g.name)}>
 									<PlayIcon className="size-4" />
 								</RowAction>
 							)}

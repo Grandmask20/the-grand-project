@@ -234,6 +234,9 @@ def _frame(kind: str = "") -> tuple | None:
     with contextlib.suppress(OSError, ValueError):
         im = Image.open(rc_paths.ref("atlas_icon_content") / f"atlasiconframe{kind}.webp").convert("RGBA")
         ring = _measure_ring(im)
+    # (other art versions' rings go: every art change kept its own copies for good, CodeRabbit)
+    for old in [k for k in list(_FRAMES) if k[0] != key[0]]:
+        _FRAMES.pop(old, None)
     _FRAMES[key] = ring
     return ring
 

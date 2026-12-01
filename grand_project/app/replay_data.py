@@ -25,6 +25,7 @@ from .constants import (
     REPLAY_SESSION_COLS,
     REPLAY_TINT_ALPHA,
     REPLAY_TYPES,
+    TIMELAPSE_VIEW_ONLY,
 )
 from .icons import bgr_hex
 
@@ -207,7 +208,16 @@ class ReplayMixin:
         return (buf.tobytes(), [x0, y0, x0 + W * cell, y0 + H * cell]) if ok else None
 
     # ------------------------------------------------------------------ the replay
-    @atlas_edit
+    def timelapse_open(self) -> bool:
+        """Whether the timelapse is in view: it only shows the atlas then (user: a view only mode)."""
+        return getattr(self, "_replay_on", False)
+
+    def edit_refused(self) -> str | None:
+        """Why an atlas edit can't run now (atlas_edit asks): the timelapse in view, which no edit may change (user;
+        work queued meanwhile waits for it to close: the adding worker). None when it can."""
+        return TIMELAPSE_VIEW_ONLY if self.timelapse_open() else None
+
+    @atlas_edit(in_view=True)
     def replay_open(self) -> dict:
         """Open the replay: work out its plan; the map's tiles then carry each item's step.
 
@@ -215,10 +225,14 @@ class ReplayMixin:
             replay_payload().
 
         Raises:
-            ValueError: With no screenshots.
+            ValueError: With no screenshots, or while work changes the atlas (it would change in view: user).
         """
         if not self.atlas or not self.atlas.frames:
             raise ValueError("no screenshots to replay")
+        if self.working():
+            raise ValueError("wait until the screenshots being added are done")
+        if self.seams_running():
+            raise ValueError("wait until Fix seams is done")
         self._replay_on = True
         self._replan()
         p = self._plan
@@ -237,7 +251,7 @@ class ReplayMixin:
             self._vector_steps = None
             self._scene3d_steps = None
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def set_replay_settings(self, changes: dict) -> dict:
         """Change replay settings; the plan is worked out again when it depends on them.
 

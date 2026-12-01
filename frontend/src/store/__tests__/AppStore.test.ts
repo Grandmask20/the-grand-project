@@ -79,6 +79,32 @@ describe("useAppStore", () => {
 		expect(useAppStore.getState().routeLit).toBe(7);
 	});
 
+	it("the timelapse and a bookmark tour keep apart: opening it ends the tour and the box's picks (user)", () => {
+		const s = useAppStore.getState();
+		s.startTour("Towers");
+		s.setReplay({ plan: {} as never, pos: 0, playing: false, recording: false });
+		expect(useAppStore.getState().tour).toBeNull();
+		s.setBoxPicked([3, 4]); // (none picked while it is open)
+		expect(useAppStore.getState().boxPicked).toEqual([]);
+		s.setReplay(null);
+		s.setBoxPicked([3, 4]);
+		s.setReplay({ plan: {} as never, pos: 0, playing: false, recording: false });
+		expect(useAppStore.getState().boxPicked).toEqual([]);
+	});
+
+	it("the box's picks and a bookmark tour share the map's bottom: the newest stays (user)", () => {
+		const s = useAppStore.getState();
+		s.setBoxPicked([3, 4]);
+		s.startTour("Towers");
+		expect(useAppStore.getState().boxPicked).toEqual([]);
+		s.setBoxPicked([5]);
+		expect(useAppStore.getState().tour).toBeNull();
+		expect(useAppStore.getState().boxPicked).toEqual([5]);
+		s.startTour("Towers");
+		s.setBoxPicked([]); // (letting picks go doesn't end a tour)
+		expect(useAppStore.getState().tour).not.toBeNull();
+	});
+
 	it("another atlas lets the box's picked maps and a bookmark tour go (self review)", () => {
 		const s = useAppStore.getState();
 		s.setBoxPicked([3, 4]);

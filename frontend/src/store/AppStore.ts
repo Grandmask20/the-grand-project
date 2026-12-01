@@ -91,6 +91,9 @@ export interface ReplayUi {
 	recording: boolean;
 }
 
+/** What is said of something refused while the timelapse is open (it takes the map and only shows the atlas: user). */
+export const TIMELAPSE_OPEN = "That doesn't work while the timelapse is open: close it first.";
+
 /** How the camera flies to a spot (flyTo). */
 export type FlyOptions = { clearTop?: number; tag?: string };
 
@@ -148,7 +151,8 @@ export interface AppStoreState {
 	clearFind: () => void;
 	highlight: string | null;
 	setHighlight: (type: string | null) => void;
-	/** The maps a shift-drag box picked (BoxSelect): ringed, with a bar to bookmark them all. */
+	/** The maps a shift-drag box picked (BoxSelect): ringed, with a bar to bookmark them all. None picked while the
+	 * timelapse is open; picking ends a bookmark tour (its panel and the bar share the map's bottom: the newest stays). */
 	boxPicked: number[];
 	setBoxPicked: (ids: number[]) => void;
 	/** Find's heatmap: the icon whose maps glow where they are many (null: off). */
@@ -167,7 +171,8 @@ export interface AppStoreState {
 	/** A bookmark group's tour (BookmarkTour): the camera flying from one bookmark to the next. */
 	tour: Tour | null;
 	setTour: (tour: Tour | null) => void;
-	/** A group's tour from its first bookmark, not playing. */
+	/** A group's tour from its first bookmark, not playing; the maps picked by box select go (their bar and the tour's
+	 * panel share the map's bottom). The timelapse closes for it too: useStartTour (the app is told). */
 	startTour: (group: string) => void;
 	/** s between the tour's maps while it plays (typed in the tour's panel; the page's own, kept while the page is open). */
 	tourSecs: number;
@@ -335,7 +340,8 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	highlight: null,
 	setHighlight: (highlight) => set({ highlight }),
 	boxPicked: [],
-	setBoxPicked: (boxPicked) => set({ boxPicked }),
+	setBoxPicked: (boxPicked) =>
+		set((st) => (boxPicked.length ? (st.replay ? {} : { boxPicked, tour: null }) : { boxPicked })),
 	heat: null,
 	setHeat: (heat) => set({ heat }),
 	mode: { kind: "normal" },
@@ -345,7 +351,7 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	setMode: (mode) =>
 		set((st) =>
 			st.replay && mode.kind !== "normal"
-				? { error: "That doesn't work while the timelapse is open: close it first.", errorBrief: true }
+				? { error: TIMELAPSE_OPEN, errorBrief: true }
 				: { mode, ...(mode.kind === "route" && st.mode.kind !== "route" ? { routeLit: null } : {}) },
 		),
 	lassoAsked: false,
@@ -353,7 +359,7 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	flyTo: (x, y, px, options) => set((s) => ({ fly: { x, y, px, ...options, n: (s.fly?.n ?? 0) + 1 } })),
 	tour: null,
 	setTour: (tour) => set({ tour }),
-	startTour: (group) => set({ tour: { group, id: null, at: 0, playing: false } }),
+	startTour: (group) => set({ tour: { group, id: null, at: 0, playing: false }, boxPicked: [] }),
 	tourSecs: TOUR_SECS,
 	setTourSecs: (tourSecs) => set({ tourSecs }),
 	fitAtlas: 0,
@@ -377,11 +383,14 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	routeDraft: null,
 	setRouteDraft: (routeDraft) => set({ routeDraft }),
 	replay: null,
-	// opening the timelapse ends a map mode and Route's picked maps: it takes the map (user)
+	// opening the timelapse ends a map mode, Route's picked maps, box select's picks and a bookmark tour: it takes the
+	// map and the camera (user; the tour kept flying through the replay: CodeRabbit)
 	setReplay: (replay) =>
 		set((st) => ({
 			replay,
-			...(replay && !st.replay ? { mode: { kind: "normal" } as MapMode, routeDraft: null } : {}),
+			...(replay && !st.replay
+				? { mode: { kind: "normal" } as MapMode, routeDraft: null, boxPicked: [], tour: null }
+				: {}),
 		})),
 	patchReplay: (r) => set((s) => (s.replay ? { replay: { ...s.replay, ...r } } : {})),
 	filePick: null,

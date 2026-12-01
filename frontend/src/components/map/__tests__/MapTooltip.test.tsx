@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MapHeader, OneLineHeader, Separator } from "@/components/map/MapTooltip";
+import { MapHeader, OneLineHeader, PathEnd, Separator } from "@/components/map/MapTooltip";
 import { mapLook } from "@/logic/MapRarity";
+import { renderWithApp } from "@/test/RenderWithApp";
 
 describe("MapTooltip", () => {
 	it("a map's look from its icons and landmark (user's rules)", () => {
@@ -35,5 +36,12 @@ describe("MapTooltip", () => {
 		expect(container.querySelectorAll("img.poe-hdr-emb")).toHaveLength(0);
 		expect(container.querySelector(".poe-hdr-one")).toHaveTextContent("Details");
 		expect(container.querySelector(".poe-sep")?.className).toContain("poe-sep-rare");
+	});
+
+	it("a map row: its number with map before it, or alone in a map's list of neighbours (user)", () => {
+		const { rerender, container } = renderWithApp(<PathEnd id={7} icons={["Irradiated"]} />);
+		expect(container).toHaveTextContent(/^map #7 · Irradiated Map$/);
+		rerender(<PathEnd id={7} icons={["Irradiated"]} short />);
+		expect(container).toHaveTextContent(/^#7 · Irradiated Map$/);
 	});
 });

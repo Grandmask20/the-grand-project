@@ -582,6 +582,8 @@ class MapImageMixin:
         """
         if not self.atlas or not self.atlas.frames:
             raise ValueError("no screenshots in this atlas")
+        if why := self.edit_refused():  # (the timelapse in view: it would change the map image it shows, user)
+            raise ValueError(why)
         # Starting is a state of its own, from the claim to the process's registration: every way out of it
         # releases the claim (a failing temp folder or input write left it set: "already running" until a restart),
         # and a Stop during it is kept and honoured at registration (it was lost: CodeRabbit, rounds 3 and 4)

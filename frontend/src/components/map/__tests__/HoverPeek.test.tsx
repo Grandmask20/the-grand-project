@@ -90,11 +90,12 @@ describe("HoverPeek", () => {
 		expect(lit.filter((f) => f.geometry.type === "LineString")).toHaveLength(1);
 		expect(lit.filter((f) => f.geometry.type === "Point").map((f) => f.properties?.id)).toEqual([2, 3]);
 		act(() => useAppStore.getState().select({ kind: "path", id: 8 } as never)); // (the selected path: no tip)
+		expect(screen.queryByRole("tooltip")).toBeNull(); // (at once, the mouse still: CodeRabbit)
 		act(() => fm.fire("mousemove", { point: { x: 101, y: 50 }, originalEvent: { buttons: 0 } }));
 		expect(screen.queryByRole("tooltip")).toBeNull();
 	});
 
-	it("only zoomed in, from where maps take their style; zooming out takes the tip away (user)", async () => {
+	it("only zoomed in, from where maps take their style; the camera moving takes the tip away (user)", async () => {
 		const { fm } = setup();
 		await new Promise((r) => setTimeout(r, 50));
 		act(() => fm.map.jumpTo({ zoom: geo.zoomFor(0.41) } as never));
@@ -103,10 +104,7 @@ describe("HoverPeek", () => {
 		act(() => fm.map.jumpTo({ zoom: geo.zoomFor(0.5) } as never));
 		over(fm, 2);
 		expect(screen.getByRole("tooltip")).toBeInTheDocument();
-		act(() => {
-			fm.map.jumpTo({ zoom: geo.zoomFor(0.3) } as never);
-			fm.fire("zoom");
-		});
+		act(() => fm.fire("movestart")); // (any zoom, pan or flight under the still mouse: CodeRabbit)
 		expect(screen.queryByRole("tooltip")).toBeNull();
 	});
 
