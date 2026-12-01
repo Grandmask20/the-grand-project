@@ -51,6 +51,7 @@ export const LAYER_ORDER = [
 	"marks-point",
 	"route-lit-casing", // a saved route clicked in Bookmarks (or adjusted): the route planner's look, lit up
 	"route-lit",
+	"route-lit-dash", // its dashes marching, as the route's
 	"route-lit-maps",
 	"selected-path",
 	"ghost-picture", // the screenshot placed by hand and a question's: under the selection ring

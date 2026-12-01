@@ -295,14 +295,22 @@ export const ROUTE_BRANCH = "#4dff6a"; // green, as in the user's sketch (a ligh
 /** The saved route lit up (clicked in Bookmarks, or its maps being changed): the route planner's look, whatever the
  * switches and its eye say. */
 export function litRouteLayers(geo: Geo): Spec[] {
-	// the route planner's look (routeLayers), branches in their own green
+	// the route planner's look (routeLayers), its dashes marching (UseRouteRun), branches in their own green
+	const lines: FilterSpecification = ["==", ["geometry-type"], "LineString"];
 	return [
-		...routeLine("route-lit", { source: "route-lit", filter: ["==", ["geometry-type"], "LineString"] }, ROUND, [
+		...routeLine("route-lit", { source: "route-lit", filter: lines }, ROUND, [
 			"case",
 			["get", "branch"],
 			ROUTE_BRANCH,
 			ROUTE_GREEN,
 		]),
+		{
+			id: "route-lit-dash",
+			type: "line",
+			source: "route-lit",
+			filter: lines,
+			paint: { "line-color": "#0b3d0b", "line-width": 2.5, "line-dasharray": [0, 4, 3] },
+		},
 		routeMaps("route-lit-maps", { source: "route-lit", filter: ["==", ["geometry-type"], "Point"] }, geo),
 	];
 }
