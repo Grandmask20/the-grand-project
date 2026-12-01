@@ -30,7 +30,7 @@ import { useMapView } from "@/hooks/map/UseMapView";
 import { useRoutes } from "@/hooks/map/UseRoutes";
 import { bookmarkOf, newBookmark } from "@/logic/BookmarkOf";
 import { infoLook, type MapLook } from "@/logic/MapRarity";
-import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
+import { useAppStore, useEditsRefused } from "@/store/AppStore";
 import { BookmarkMark } from "./BookmarkMark";
 import { MapEditItems } from "./MapMenu";
 import {
@@ -308,8 +308,9 @@ function Contents({
 	// a bookmarked map's own row (user): delete it, hide or show it; the details and the list follow (the app's event)
 	const bookmarks = useBookmarkActions();
 	// the timelapse in view: no edit (it only shows the atlas, user); hiding or showing a bookmark only changes its look
-	const viewOnly = useAppStore((s) => s.replay !== null);
-	const noEdit = viewOnly ? { disabled: true, title: TIMELAPSE_OPEN } : {};
+	const refused = useEditsRefused();
+	const viewOnly = refused !== null;
+	const noEdit = refused ? { disabled: true, title: refused } : {};
 	// another map named here: the map goes there and it is selected
 	const goToMap = useGoToMap();
 	const node = info.kind === "node" ? info.id : (info.node ?? null);
@@ -393,9 +394,7 @@ function Contents({
 			type="button"
 			aria-label="Delete"
 			disabled={!deletes.length}
-			title={
-				viewOnly ? TIMELAPSE_OPEN : deletes.length ? deletes.map((d) => d.label).join(" / ") : "Nothing here to delete"
-			}
+			title={refused ?? (deletes.length ? deletes.map((d) => d.label).join(" / ") : "Nothing here to delete")}
 			onClick={deletes.length === 1 ? deletes[0].run : undefined}
 			className={`${SQUARE} poe-btn-red`}
 		>

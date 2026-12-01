@@ -17,9 +17,10 @@ export function useGoToMap(): (id: number) => void {
 			const p = graph?.at(id);
 			if (p) flyTo(p[0], p[1], 1);
 			selectLoaded(app.getInfo("node", id))
-				.then(() => {
+				.then((mine) => {
+					// (its own selection only: one made meanwhile, of the same map too, isn't this request's: CodeRabbit)
 					const now = useAppStore.getState().selected;
-					if (!p && now?.kind === "node" && now.id === id) flyTo(now.x, now.y, 1);
+					if (mine && !p && now?.kind === "node" && now.id === id) flyTo(now.x, now.y, 1);
 				})
 				.catch(showError);
 		},

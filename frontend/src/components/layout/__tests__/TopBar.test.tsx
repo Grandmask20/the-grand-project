@@ -126,8 +126,32 @@ describe("TimelapseTab", () => {
 		await waitFor(() => expect(useAppStore.getState().replay).toMatchObject({ pos: 4, playing: false }));
 		expect(tab).toHaveAttribute("aria-pressed", "true");
 		await user.click(tab);
-		expect(useAppStore.getState().replay).toBeNull();
-		await waitFor(() => expect(calls.some((c) => c.path === "/api/replay/close")).toBe(true));
+		await waitFor(() => expect(useAppStore.getState().replay).toBeNull());
+		expect(calls.some((c) => c.path === "/api/replay/close")).toBe(true);
+	});
+
+	it("a click while its close waits on the app is carried out after it: closed, then opened again (CodeRabbit)", async () => {
+		let answer: (v: unknown) => void = () => {};
+		const { user, calls } = renderWithApp(<TimelapseTab />, {
+			"POST /api/replay/open": plan,
+			"POST /api/replay/close": () => new Promise((r) => (answer = r)),
+		});
+		const tab = screen.getByRole("button", { name: /Timelapse/ });
+		await user.click(tab);
+		await waitFor(() => expect(useAppStore.getState().replay).not.toBeNull());
+		await user.click(tab); // (closing: the app's answer not in yet)
+		await user.click(tab); // (decided once that close is done: it was closed, so open)
+		expect(calls.filter((c) => c.path.startsWith("/api/replay/")).map((c) => c.path)).toEqual([
+			"/api/replay/open",
+			"/api/replay/close",
+		]); // (the second click asked nothing yet)
+		await act(async () => answer({ ok: true }));
+		await waitFor(() => expect(useAppStore.getState().replay).not.toBeNull());
+		expect(calls.filter((c) => c.path.startsWith("/api/replay/")).map((c) => c.path)).toEqual([
+			"/api/replay/open",
+			"/api/replay/close",
+			"/api/replay/open",
+		]);
 	});
 
 	it("none for an atlas without screenshots", () => {

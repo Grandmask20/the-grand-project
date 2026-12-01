@@ -17,6 +17,8 @@ export interface ReplayPlan {
 	frame: { start: [number, number]; right: number; top: number; span: number } | null;
 	step_key: number[] | null;
 	maps_at: number[];
+	/** The step each map (by its id) is revealed at, as its tiles carry it (mapRevealed). */
+	node_step?: number[];
 	bounds: [number, number, number, number];
 }
 

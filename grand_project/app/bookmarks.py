@@ -318,14 +318,16 @@ class BookmarksMixin:
         Raises:
             ValueError: With no atlas open or no name.
         """
-        if why := self.edit_refused():  # (the timelapse in view: user)
-            raise ValueError(why)
         if not self.atlas:
             raise ValueError("open an atlas first")
         if not name.strip():
             raise ValueError("a bookmark needs a name")
         look = clean_look(colour, icon, plain)
         with self._lock:  # the spot check and the append together (CodeRabbit)
+            # (the timelapse in view: user; checked here, with the append: before the lock, it could open in between,
+            # CodeRabbit)
+            if why := self.edit_refused():
+                raise ValueError(why)
             if gen is not None and not self.owns(gen):  # made for an atlas no longer open (CodeRabbit)
                 raise StaleAtlas()
             route = clean_route(route) if route else None

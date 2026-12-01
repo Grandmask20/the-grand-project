@@ -11,6 +11,7 @@ import type { Bookmark } from "@/domain/bookmarks/Bookmarks";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
+import { useMapKeys } from "@/hooks/map/UseMapKeys";
 import { mapAlive } from "@/hooks/map/UseMapLibre";
 import { MapViewContext } from "@/hooks/map/UseMapView";
 import { flightsJump, flyTag } from "@/logic/map/Flight";
@@ -22,6 +23,7 @@ import {
 	drumSelected,
 	drumStops,
 	type FrameBox,
+	isTourTag,
 	TOUR_H,
 	TOUR_SEAM_VARS,
 	TOUR_SECS_MAX,
@@ -122,24 +124,18 @@ export function BookmarkTour() {
 		return () => clearTimeout(t);
 	}, [playing, arrived, secs, id, last]);
 
-	// ← → Esc while it runs (not while typing)
-	const onKey = useEffectEvent((e: KeyboardEvent) => {
-		if (e.defaultPrevented) return; // (a dialog's Esc, say: not the tour's)
-		const t = e.target as HTMLElement | null;
-		if (t?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+	// ← → Esc while it runs: among the map's keys, after a map mode and before the selections (KEY_ORDER: its own
+	// listener heard Esc before or after the map's, by which was added last)
+	useMapKeys("tour", (e) => {
+		if (!tour) return false;
 		if (e.key === "ArrowRight") goTo(at + 1);
 		else if (e.key === "ArrowLeft") goTo(at - 1);
 		else if (e.key === "Escape") setTour(null);
-		else return;
-		e.preventDefault();
+		else return false;
+		return true;
 	});
 	const on = !!tour;
-	useEffect(() => {
-		if (!on) return;
-		const key = (e: KeyboardEvent) => onKey(e);
-		window.addEventListener("keydown", key);
-		return () => window.removeEventListener("keydown", key);
-	}, [on]);
+	useFlightEndsWithTour(on);
 
 	const flights = useTourFlights(stops);
 	if (!tour || !stop) return null;
@@ -164,6 +160,30 @@ export function BookmarkTour() {
 			<TourHeader key={`${tour.group} ${n}`} stops={stops} at={at} onGo={goTo} />
 		</div>
 	);
+}
+
+/** The tour over (closed, Esc, the timelapse opened, its group emptied, another atlas): its flight still on its way
+ * stops where it is, the camera no longer the tour's (it flew on under the timelapse just opened: CodeRabbit). Its own
+ * flight only (tagged): a drag or another flight that took over ended it already (MapLibre ends it, moveend). */
+function useFlightEndsWithTour(on: boolean): void {
+	const map = useAppStore((s) => s.map);
+	useEffect(() => {
+		if (!on || !map) return;
+		let flying = false;
+		const start = (e: unknown) => {
+			if (isTourTag(flyTag(e))) flying = true;
+		};
+		const end = (e: unknown) => {
+			if (isTourTag(flyTag(e))) flying = false;
+		};
+		map.on("movestart", start);
+		map.on("moveend", end);
+		return () => {
+			map.off("movestart", start);
+			map.off("moveend", end);
+			if (flying && mapAlive(map)) map.stop();
+		};
+	}, [on, map]);
 }
 
 /** Whether the camera's flight to stop `id` (tagged tourTag) is over: there, or stopped on its way (a drag, another

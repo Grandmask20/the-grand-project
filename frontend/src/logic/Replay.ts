@@ -147,7 +147,20 @@ export function fogStep(v: number, top: number, area: boolean): number {
 	return area ? step : Math.round(step);
 }
 
+/** The timelapse's one rule for what it shows at `pos`: what comes in at an earlier step (as the 3D view's shaders
+ * draw it). The screenshots, the labels and the hover ask it (user's rule: one way; each had its own copy). */
+export function shownAt(step: number, pos: number): boolean {
+	return step < pos;
+}
+
 /** Whether a screenshot is revealed at a place (Colour by while replaying counts only those). */
 export function revealed(plan: ReplayPlan | null, i: number, pos: number): boolean {
-	return !plan || i >= plan.step_of.length || plan.step_of[i] < pos;
+	return !plan || i >= plan.step_of.length || shownAt(plan.step_of[i], pos);
+}
+
+/** Whether a map is revealed at `pos` (the hover lights only those): by its step in the plan (node_step, as its tiles
+ * carry it); without a plan, or a step for it, it is shown. */
+export function mapRevealed(plan: ReplayPlan | null | undefined, id: number, pos: number): boolean {
+	const step = plan?.node_step?.[id];
+	return step === undefined || shownAt(step, pos);
 }

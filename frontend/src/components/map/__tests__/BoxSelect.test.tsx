@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoxSelect, mapsInBox } from "@/components/map/BoxSelect";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { features, renderOnMap } from "@/test/RenderOnMap";
 import { resetStore } from "@/test/RenderWithApp";
 
@@ -156,7 +156,7 @@ describe("BoxSelect", () => {
 		expect(screen.queryByRole("button", { name: "Un-bookmark all" })).toBeNull();
 	});
 
-	it("while the timelapse is open, a Shift-drag draws no box and picks nothing (it takes the map: user)", async () => {
+	it("while the timelapse is open, a Shift-drag draws no box, picks nothing and says why (it takes the map: user)", async () => {
 		const { fm } = renderOnMap(<BoxSelect />, { "GET /api/graph": graph });
 		const el = fm.map.getCanvasContainer();
 		(fm.map as unknown as { project: () => { x: number; y: number } }).project = () => ({ x: 500, y: 400 });
@@ -167,5 +167,7 @@ describe("BoxSelect", () => {
 		expect(screen.queryByTestId("box-select")).toBeNull();
 		mouse(window, "mouseup", 560, 470);
 		expect(useAppStore.getState().boxPicked).toEqual([]);
+		// said as a map mode refused is (it said nothing: user's rule, one way)
+		expect(useAppStore.getState()).toMatchObject({ error: TIMELAPSE_OPEN, errorBrief: true });
 	});
 });

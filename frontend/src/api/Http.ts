@@ -58,7 +58,6 @@ const GEN_FREE = [
 	"/api/atlas/new",
 	"/api/atlas/folder",
 	"/api/fs",
-	"/api/replay/close",
 ];
 const genFree = (path: string) => GEN_FREE.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`));
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAppClient } from "@/hooks/app/UseAppClient";
-import type { MapMode } from "@/store/AppStore";
+import type { MapMode, Tour } from "@/store/AppStore";
 import { type AppStoreState, useAppStore } from "@/store/AppStore";
 
 // the side panel's tabs as you see them
@@ -46,8 +46,30 @@ export function pageChanges(s: AppStoreState, before: AppStoreState): string[] {
 	if (s.filePick && !before.filePick) out.push(`${s.filePick.title}: dialog opened`);
 	if (s.confirm && !before.confirm) out.push(`Asked: ${s.confirm.text}`);
 	out.push(...routeChanges(s.route, before.route));
+	// the map extras too (they left no line: user's rule, every change in the log, one way for all)
+	out.push(...boxChanges(s.boxPicked, before.boxPicked));
+	out.push(...tourChanges(s.tour, before.tour));
+	if (s.routeLit !== before.routeLit)
+		out.push(s.routeLit !== null ? "Saved route lit up" : "Saved route no longer lit");
+	if (!!s.replay !== !!before.replay) out.push(s.replay ? "Timelapse opened" : "Timelapse closed");
 	if (s.error && s.error !== before.error) out.push(`Error shown: ${s.error}`);
 	return out;
+}
+
+/** Box select's picks in words: how many are picked, or that they were let go. */
+function boxChanges(now: number[], was: number[]): string[] {
+	if (now === was) return [];
+	if (!now.length) return was.length ? ["Box select: picks let go"] : [];
+	return [`Box select: ${now.length} map${now.length === 1 ? "" : "s"} picked`];
+}
+
+/** The bookmark tour in words: started on a group, playing or paused, ended (each stop it moves on to: no line). */
+function tourChanges(now: Tour | null, was: Tour | null): string[] {
+	if (now === was) return [];
+	if (!now) return was ? ["Bookmark tour ended"] : [];
+	if (!was || was.group !== now.group) return [`Bookmark tour of "${now.group}" started`];
+	if (was.playing !== now.playing) return [now.playing ? "Bookmark tour playing" : "Bookmark tour paused"];
+	return [];
 }
 
 /** A route's changes in words (user: Route here left no line in the log): tracked, on to the next map, stopped, or

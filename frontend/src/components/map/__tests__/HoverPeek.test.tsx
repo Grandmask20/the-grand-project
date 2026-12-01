@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { HoverPeek, nearestSpot } from "@/components/map/HoverPeek";
+import { HoverPeek } from "@/components/map/HoverPeek";
 import { useAppStore } from "@/store/AppStore";
 import { types } from "@/test/Fixtures";
 import { features, geo, renderOnMap } from "@/test/RenderOnMap";
@@ -133,25 +133,59 @@ describe("HoverPeek", () => {
 		act(() => useAppStore.getState().setMode({ kind: "normal" }));
 	});
 
-	it("in 3D (tilted: no flat layer to ask), the map whose spot is nearest the mouse on the screen", async () => {
+	it("in 3D, what the view draws under the mouse, by a click's own pick: a map, a path, or nothing (user's rule)", async () => {
 		const { fm } = setup();
+		// the 3D view's layers, read back from their picture (a model's pick code is its map's id + 1: logic/Pick)
+		let model = 3;
+		let path: number | null = null;
+		fm.map.addLayer({ id: "paths-3d-gl", type: "custom", pickAt: async () => path } as never);
+		fm.map.addLayer({ id: "models-3d-gl", type: "custom", pickAt: async () => model } as never);
 		await new Promise((r) => setTimeout(r, 50));
 		act(() => fm.map.jumpTo({ pitch: 50 }));
-		const at = fm.map.project(geo.toLngLat(10, 0)); // (map 2's spot on the screen)
-		act(() => fm.fire("mousemove", { point: { x: at.x + 5, y: at.y - 4 }, originalEvent: { buttons: 0 } }));
+		const move = () => act(() => fm.fire("mousemove", { point: { x: 100, y: 50 }, originalEvent: { buttons: 0 } }));
+		move();
 		expect(await screen.findByRole("tooltip")).toHaveTextContent("Map #2");
-		expect(fm.map.queryRenderedFeatures).not.toHaveBeenCalled();
-		act(() => fm.fire("mousemove", { point: { x: at.x + 300, y: at.y + 300 }, originalEvent: { buttons: 0 } }));
-		expect(screen.queryByRole("tooltip")).toBeNull(); // (nothing near)
+		expect(fm.map.queryRenderedFeatures).not.toHaveBeenCalled(); // (no flat layer asked)
+		path = 8; // (a path in front: it hovers in 3D too, it never did)
+		move();
+		await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("map #3 · Map"));
+		[path, model] = [null, 0]; // (nothing drawn there: one the timelapse hides isn't drawn)
+		move();
+		await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 	});
 
-	it("the nearest spot within reach, or none", () => {
-		const spots: [number, number, number][] = [
-			[1, 0, 0],
-			[2, 10, 0],
-		];
-		expect(nearestSpot(spots, 7, 0, 18)).toBe(2);
-		expect(nearestSpot(spots, 2, 1, 18)).toBe(1);
-		expect(nearestSpot(spots, 100, 100, 18)).toBeNull();
+	it("a path as near the mouse as a click takes one (the app's reach, from the meta: one for both)", async () => {
+		const { fm } = setup();
+		fm.map.addLayer({ id: "paths", type: "line", source: "atlas" });
+		await new Promise((r) => setTimeout(r, 50));
+		vi.mocked(fm.map.queryRenderedFeatures).mockImplementation(((_p: unknown, o?: { layers?: string[] }) =>
+			o?.layers?.includes("paths") ? [{ properties: { id: 8 } }] : []) as never);
+		act(() => fm.fire("mousemove", { point: { x: 100, y: 50 }, originalEvent: { buttons: 0 } }));
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Path");
+		const calls = vi.mocked(fm.map.queryRenderedFeatures).mock.calls as unknown as [unknown, { layers?: string[] }?][];
+		const box = calls.find((c) => c[1]?.layers?.includes("paths"))?.[0];
+		expect(box).toEqual([
+			[93, 43],
+			[107, 57],
+		]); // (meta.pick.path_px: 7, as the app's pick; it looked 4 px out)
+	});
+
+	it("while the timelapse plays: only maps it has revealed hover, and only their revealed paths light (user's rule)", async () => {
+		const { fm } = setup();
+		await new Promise((r) => setTimeout(r, 50));
+		// maps 1 and 2 come in at step 1, map 3 at step 9; the replay is at step 3
+		const replay = { plan: { node_step: [0, 1, 1, 9, 0] } as never, pos: 3, playing: false, recording: false };
+		act(() => useAppStore.setState({ replay }));
+		over(fm, 3); // (drawn see-through under the fog: not revealed yet)
+		expect(screen.queryByRole("tooltip")).toBeNull();
+		over(fm, 2);
+		const tip = await screen.findByRole("tooltip");
+		expect(tip).toHaveTextContent("Paths: 1"); // (its path to map 3 isn't revealed yet)
+		const lit = features(fm, "hover-peek");
+		expect(lit.filter((f) => f.geometry.type === "LineString")).toHaveLength(1);
+		expect(lit.filter((f) => f.geometry.type === "Point").map((f) => f.properties?.id)).toEqual([2, 1]);
+		act(() => useAppStore.setState({ replay: { ...replay, pos: 10 } })); // (played on: map 3 comes in)
+		await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Paths: 2"));
+		act(() => useAppStore.setState({ replay: null }));
 	});
 });

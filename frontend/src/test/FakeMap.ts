@@ -105,6 +105,7 @@ export function fakeMap({ style = true }: { style?: boolean } = {}) {
 		jumpTo: vi.fn(move),
 		easeTo: vi.fn(move),
 		flyTo: vi.fn(move),
+		stop: vi.fn(),
 		panBy: vi.fn(([dx, dy]: [number, number]) => move({ center: [cam.lng + dx / 100, cam.lat - dy / 100] })),
 		fitBounds: vi.fn((b: [[number, number], [number, number]]) =>
 			move({ center: [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] }),

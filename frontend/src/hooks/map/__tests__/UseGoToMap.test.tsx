@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useGoToMap } from "@/hooks/map/UseGoToMap";
 import { useAppStore } from "@/store/AppStore";
@@ -38,5 +38,17 @@ describe("useGoToMap", () => {
 		await user.click(screen.getByRole("button", { name: "go" }));
 		await waitFor(() => expect(useAppStore.getState().fly).toMatchObject({ x: 40, y: 60, px: 1 }));
 		expect(useAppStore.getState().selected).toMatchObject({ kind: "node", id: 7 });
+	});
+
+	it("the same map selected meanwhile: the late answer doesn't move the camera (CodeRabbit)", async () => {
+		let answer: (v: unknown) => void = () => {};
+		const { user } = renderWithApp(<Go />, {
+			"GET /api/graph": () => new Promise(() => {}),
+			"GET /api/info": () => new Promise((r) => (answer = r)),
+		});
+		await user.click(screen.getByRole("button", { name: "go" }));
+		act(() => useAppStore.getState().select({ ...nodeInfo, id: 7, x: 1, y: 2 })); // (selected straight, then panned)
+		await act(async () => answer({ ...nodeInfo, id: 7, x: 40, y: 60 }));
+		expect(useAppStore.getState().fly).toBeNull();
 	});
 });

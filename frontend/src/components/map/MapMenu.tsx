@@ -20,7 +20,7 @@ import { useRoutes } from "@/hooks/map/UseRoutes";
 import { bookmarkOf, newBookmark } from "@/logic/BookmarkOf";
 import type { Point } from "@/logic/Geo";
 import { infoLook } from "@/logic/MapRarity";
-import { useAppStore, useAppStoreCalm } from "@/store/AppStore";
+import { useAppStoreCalm, useEditsRefused } from "@/store/AppStore";
 import { BookmarkMark } from "./BookmarkMark";
 import { PeekCard } from "./MapTooltip";
 import { deleteMapText } from "./SelectionBox";
@@ -50,7 +50,7 @@ export function MapMenu({ x, y, at, hit, meta, debug, onClose }: Props) {
 	const mark = icon ? null : bookmarkOf(hit);
 	const goToMap = useGoToMap();
 	const bookmarks = useBookmarkActions();
-	const viewOnly = useAppStore((st) => st.replay !== null);
+	const viewOnly = useEditsRefused() !== null; // (the timelapse in view: its edits left out)
 
 	const run = (fn: () => Promise<unknown>) => () => {
 		fn().catch((e) => s.showError(e));

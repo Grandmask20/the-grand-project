@@ -48,7 +48,28 @@ describe("pageChanges", () => {
 		useAppStore.setState({ replay: {} as never });
 		useAppStore.getState().setMode({ kind: "player" });
 		expect(useAppStore.getState()).toMatchObject({ mode: { kind: "normal" }, errorBrief: true });
-		expect(useAppStore.getState().error).toMatch(/timelapse is open/);
+		expect(useAppStore.getState().error).toMatch(/timelapse only shows the atlas/);
 		useAppStore.setState({ replay: null, error: null });
+	});
+
+	it("says what the map extras did: box select, the bookmark tour, a saved route lit, the timelapse (user)", () => {
+		const st = useAppStore.getState();
+		expect(pageChanges({ ...st, boxPicked: [4, 5] }, { ...st, boxPicked: [] })).toEqual(["Box select: 2 maps picked"]);
+		expect(pageChanges({ ...st, boxPicked: [4] }, { ...st, boxPicked: [4, 5] })).toEqual(["Box select: 1 map picked"]);
+		expect(pageChanges({ ...st, boxPicked: [] }, { ...st, boxPicked: [4, 5] })).toEqual(["Box select: picks let go"]);
+		expect(pageChanges({ ...st, boxPicked: [] }, { ...st, boxPicked: [] })).toEqual([]); // (an atlas opened: none)
+		const tour = { group: "Bosses", id: null, at: 0, playing: false };
+		expect(pageChanges({ ...st, tour }, { ...st, tour: null })).toEqual(['Bookmark tour of "Bosses" started']);
+		expect(pageChanges({ ...st, tour: { ...tour, playing: true } }, { ...st, tour })).toEqual([
+			"Bookmark tour playing",
+		]);
+		expect(pageChanges({ ...st, tour: { ...tour, id: 3, at: 1 } }, { ...st, tour })).toEqual([]); // (each stop)
+		expect(pageChanges({ ...st, tour: null }, { ...st, tour })).toEqual(["Bookmark tour ended"]);
+		expect(pageChanges({ ...st, routeLit: 7 }, { ...st, routeLit: null })).toEqual(["Saved route lit up"]);
+		expect(pageChanges({ ...st, routeLit: null }, { ...st, routeLit: 7 })).toEqual(["Saved route no longer lit"]);
+		const replay = { plan: {} as never, pos: 0, playing: false, recording: false };
+		expect(pageChanges({ ...st, replay }, { ...st, replay: null })).toEqual(["Timelapse opened"]);
+		expect(pageChanges({ ...st, replay: { ...replay, pos: 3 } }, { ...st, replay })).toEqual([]); // (playing)
+		expect(pageChanges({ ...st, replay: null }, { ...st, replay })).toEqual(["Timelapse closed"]);
 	});
 });

@@ -1,6 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { ApiError } from "./Http";
 
+/** For what the page can't do without (the state, the meta, a timelapse the app has open): asked again for a while
+ * before giving up, as a busy moment isn't a stopped app. */
+export const KEEP_ASKING = { retry: 8, retryDelay: (n: number) => Math.min(4000, 500 * 2 ** n) } as const;
+
 export function createQueryClient(): QueryClient {
 	return new QueryClient({
 		defaultOptions: {

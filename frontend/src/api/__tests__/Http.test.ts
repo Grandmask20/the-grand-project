@@ -75,6 +75,8 @@ describe("createHttp", () => {
 			expect(await http.send("POST", "/api/atlas/open", { path: "b" })).toEqual({ ok: 1 });
 			expect(await http.send("PATCH", "/api/settings", {})).toEqual({ ok: 1 });
 			await expect(http.send("POST", "/api/atlas/save")).rejects.toBeInstanceOf(StaleError);
+			// (closing the timelapse is its atlas's: a late close for the atlas before left the new one's open, user)
+			await expect(http.send("POST", "/api/replay/close")).rejects.toBeInstanceOf(StaleError);
 		});
 
 		it("drops an answer whose body came in after the page learned of another atlas (CodeRabbit)", async () => {

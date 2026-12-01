@@ -194,6 +194,26 @@ describe("BookmarkTour", () => {
 		};
 		return { ...view, fm, flight };
 	};
+
+	it("the tour over while its flight is on its way (the timelapse opened): the camera stops there (CodeRabbit)", async () => {
+		const { fm } = await onFarMap();
+		act(() => fm.fire("movestart", { flyTag: tourTag(1) })); // (on its way to the first stop)
+		act(() => useAppStore.getState().setReplay({ plan: {} as never, pos: 0, playing: false, recording: false }));
+		expect(useAppStore.getState().tour).toBeNull(); // (the timelapse opening ends the tour)
+		expect(fm.map.stop).toHaveBeenCalledTimes(1);
+	});
+
+	it("a flight that landed, or a drag, isn't stopped when the tour ends", async () => {
+		const { fm } = await onFarMap();
+		act(() => {
+			fm.fire("movestart", { flyTag: tourTag(1) });
+			fm.fire("moveend", { flyTag: tourTag(1) }); // (there)
+			fm.fire("movestart", {}); // (a drag)
+		});
+		act(() => useAppStore.getState().setTour(null));
+		expect(fm.map.stop).not.toHaveBeenCalled();
+	});
+
 	const userEventNext = () => act(async () => screen.getByRole("button", { name: "Next" }).click());
 	const userEventBack = () => act(async () => screen.getByRole("button", { name: "Back" }).click());
 	const item = (name: string) => document.querySelector<HTMLElement>(`[data-k][title="${name}"]`);
