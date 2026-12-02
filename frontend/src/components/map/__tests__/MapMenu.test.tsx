@@ -292,4 +292,13 @@ describe("MapMenu", () => {
 			view.unmount();
 		}
 	});
+
+	it("while the timelapse is open: no edit, route or position (they'd conflict: user), the spot's screenshots stay", () => {
+		useAppStore.setState({ replay: { plan: {} as never, pos: 0, playing: false, recording: false } });
+		menu({ ...nodeInfo, kind: "node" });
+		for (const edit of [/Bookmark this/, /Delete map/, /This map is a/, "Route here", "I'm here"])
+			expect(screen.queryByRole("menuitem", { name: edit })).toBeNull();
+		expect(screen.getByRole("menuitem", { name: "Screenshots of this spot" })).toBeInTheDocument();
+		useAppStore.setState({ replay: null });
+	});
 });

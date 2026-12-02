@@ -25,12 +25,14 @@ import { useEventStream } from "@/hooks/app/UseEventStream";
 import { useMeta } from "@/hooks/app/UseMeta";
 import { usePageLog } from "@/hooks/app/UsePageLog";
 import { useAtlasActions } from "@/hooks/atlas/UseAtlasActions";
+import { useTimelapseBack } from "@/hooks/replay/UseTimelapseBack";
 
 /** The app's one page: top bar, side panel, the map, the status line, and the dialogs. */
 export function AtlasPage() {
 	const connected = useEventStream();
 	usePageLog();
 	const state = useAppState();
+	useTimelapseBack(); // (a reload with the timelapse open brings it back: user)
 	const meta = useMeta();
 	const actions = useAtlasActions();
 	const [dragging, setDragging] = useState(false);

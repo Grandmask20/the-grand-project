@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Bookmark, SavedRoute } from "@/domain/bookmarks/Bookmarks";
 import { routeTitle, useRoutes } from "@/hooks/map/UseRoutes";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore, useEditsRefused } from "@/store/AppStore";
 
 interface Props {
 	x: number;
@@ -24,6 +24,9 @@ export function SavedRouteMenu({ x, y, bookmark: b, onClose }: Props) {
 	const lightRoute = useAppStore((s) => s.lightRoute);
 	const setMode = useAppStore((s) => s.setMode);
 	const showError = useAppStore((s) => s.showError);
+	// the timelapse open: no route tracked or adjusted (user: they'd conflict), left out as the map's menu leaves edits
+	// out; with nothing left, the menu says why
+	const viewOnly = useEditsRefused() !== null;
 	const adjust = () => {
 		lightRoute(b.id);
 		setMode({ kind: "route-edit", id: b.id });
@@ -35,16 +38,23 @@ export function SavedRouteMenu({ x, y, bookmark: b, onClose }: Props) {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start">
 				<DropdownMenuLabel>{routeTitle(b.name, b.route)}</DropdownMenuLabel>
-				<DropdownMenuItem
-					disabled={!routes.graph}
-					onSelect={() => {
-						if (!routes.trackSaved(b.route, b.id)) showError("This route's maps aren't on this atlas any more.", true);
-					}}
-				>
-					Start tracking now
-				</DropdownMenuItem>
-				<DropdownMenuSeparator />
-				<DropdownMenuItem onSelect={adjust}>Adjust route</DropdownMenuItem>
+				{viewOnly ? (
+					<DropdownMenuItem disabled>{TIMELAPSE_OPEN}</DropdownMenuItem>
+				) : (
+					<>
+						<DropdownMenuItem
+							disabled={!routes.graph}
+							onSelect={() => {
+								if (!routes.trackSaved(b.route, b.id))
+									showError("This route's maps aren't on this atlas any more.", true);
+							}}
+						>
+							Start tracking now
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem onSelect={adjust}>Adjust route</DropdownMenuItem>
+					</>
+				)}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

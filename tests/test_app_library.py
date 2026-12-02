@@ -110,6 +110,9 @@ def test_remembered_atlases_drop_missing_files_and_keep_names(session, tmp_path)
     assert [a["name"] for a in session.known_atlases()] == ["Mine"]
     session.rename_atlas(str(path), "   ")  # blank: kept
     assert session.known_atlases()[0]["name"] == "Mine"
+    session.rename_atlas(str(path), "Main")
+    assert session.known_atlases()[0]["name"] == "Main"
+    assert session.events.log_lines[-1].endswith("saved atlas renamed to 'Main'")  # (its Log tab line: user's rule)
 
 
 def test_cards_read_the_numbers_of_atlases_not_opened(session, tmp_path):

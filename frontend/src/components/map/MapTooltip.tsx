@@ -85,24 +85,27 @@ export function PathMark() {
 }
 
 /** One of a path's maps, or a map's neighbour, in its tip or box: its kind's icon, its number, its kind, cut short to
- * the width it has (a click on it in the box). */
+ * the width it has (a click on it in the box). `short`: its number alone (the box's list of a map's neighbours: "map
+ * #3445 · Irradiated Map" said map twice, user). */
 export function PathEnd({
 	id,
 	icons,
 	landmark,
 	onClick,
+	short,
 }: {
 	id: number;
 	icons: string[];
 	landmark?: MapLandmark;
 	onClick?: () => void;
+	short?: boolean;
 }) {
 	const top = kindIcon(icons);
 	const inner = (
 		<>
 			{top ? <IconPicture name={top} size={18} /> : <span className="inline-block size-[18px]" />}
 			<span className="truncate">
-				map #{id} <span className="text-[#7f7f7f]">· {kindLine(icons, landmark)}</span>
+				{short ? "" : "map "}#{id} <span className="text-[#7f7f7f]">· {kindLine(icons, landmark)}</span>
 			</span>
 		</>
 	);
@@ -116,6 +119,20 @@ export function PathEnd({
 		</button>
 	) : (
 		<div className="flex max-w-full items-center gap-1.5 text-sm text-[#c8c8c8]">{inner}</div>
+	);
+}
+
+/** Room for one short row of a map's neighbours (PathEnd short) reading "#00000 · Irradiated Map" whole: a map's box is
+ * at least this wide, so opening the list doesn't widen it (it would move over its spot), and that kind is the longest
+ * the list shows in full (user; longer ones are cut). It takes no height and shows nothing. */
+export function MapRowRoom() {
+	return (
+		<div aria-hidden="true" className="invisible flex h-0 items-center gap-1.5 text-sm whitespace-nowrap">
+			<span className="inline-block size-[18px]" />
+			<span>
+				#00000 <span>· {kindLine(["Irradiated"])}</span>
+			</span>
+		</div>
 	);
 }
 

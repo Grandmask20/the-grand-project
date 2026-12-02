@@ -14,6 +14,12 @@ function Actions({ done }: { done: () => void }) {
 			<button type="button" onClick={() => b.toggle(4)}>
 				toggle
 			</button>
+			<button
+				type="button"
+				onClick={() => b.remove([], { title: "T", text: "Delete it?", yes: "Delete" }, done, ["Old"])}
+			>
+				empty group
+			</button>
 		</>
 	);
 }
@@ -30,6 +36,16 @@ describe("useBookmarkActions", () => {
 		await waitFor(() => expect(done).toHaveBeenCalled());
 		expect(calls.find((c) => c.path === "/api/bookmarks/delete")?.body).toEqual({ ids: [4, 5] });
 		expect(calls.some((c) => c.path === "/api/bookmarks")).toBe(false);
+	});
+
+	it("an empty group goes the same way (the Bookmarks tab's picks: it had its own copy, user's rule)", async () => {
+		const done = vi.fn();
+		const { user, calls } = renderWithApp(<Actions done={done} />, { "POST /api/groups/delete": { deleted: 1 } });
+		await user.click(screen.getByRole("button", { name: "empty group" }));
+		act(() => useAppStore.getState().confirm?.onYes());
+		await waitFor(() => expect(done).toHaveBeenCalled());
+		expect(calls.find((c) => c.path === "/api/groups/delete")?.body).toEqual({ names: ["Old"] });
+		expect(calls.some((c) => c.path === "/api/bookmarks/delete")).toBe(false); // (no bookmarks: not asked)
 	});
 
 	it("hides or shows one; an error is shown", async () => {

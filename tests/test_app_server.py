@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from grand_project.app import server as S
+from grand_project.app.constants import PICK_PATH_PX
 from grand_project.app.server import AppServer
 from grand_project.app.session import AtlasSession
 from tests.webmap_data import make_atlas, read_tile
@@ -58,6 +59,7 @@ def test_state_meta_and_map(app):
     assert st == 200 and state["atlas"]["maps"] == 15 and state["map"]["zmax"] >= 1
     meta = json.loads(call(srv, "/api/meta")[2])
     assert meta["colours"]["path_multi"].startswith("#") and "Vaal" in meta["city_types"]
+    assert meta["pick"]["path_px"] == PICK_PATH_PX  # (the hover finds a path as near as a click: one reach)
 
 
 def test_tiles_over_http(app):

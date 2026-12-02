@@ -16,7 +16,7 @@ from grand_project import cities as atlas_cities
 from grand_project import core
 
 from .bookmarks import bm_group
-from .constants import BOOKMARK_PIN_R, ICON_ROW_DY, POTENTIAL_TYPES, SAME_SPOT
+from .constants import BOOKMARK_PIN_R, ICON_ROW_DY, PICK_PATH_PX, POTENTIAL_TYPES, SAME_SPOT
 from .icons import icon_aliases, icon_label, icon_name
 
 KINDS = ("node", "path", "landmark", "icon", "bookmark")
@@ -474,7 +474,7 @@ class QueryMixin:
         return best
 
     def _pick_path(self, x: float, y: float, z: float, fl: dict) -> tuple[str, int] | None:
-        """Return the shown path within 7 screen px of a point.
+        """Return the shown path within PICK_PATH_PX screen px of a point (the hover finds it as near).
 
         Args:
             x: Atlas x.
@@ -488,7 +488,7 @@ class QueryMixin:
         N = self.V["nodes"]
         node_ok = [self.node_shown(n, fl) for n in N]
         q = np.array([x, y], float)
-        best, bd = None, 7.0 / max(z, 1e-9)
+        best, bd = None, PICK_PATH_PX / max(z, 1e-9)
         for k, p in enumerate(self.V["paths"]):
             if not self.path_shown(p, node_ok, fl):
                 continue

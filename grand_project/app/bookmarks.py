@@ -22,14 +22,10 @@ import math
 import re
 import time
 
-from grand_project import logs as atlas_log
-
 from .atlaslock import atlas_edit
 from .constants import BOOKMARK_GROUP_SETS, CATEGORIES, LOOK_ICON_MAX, ROUTE_LEGS_MAX, ROUTE_POINTS_MAX, SAME_SPOT
 from .events import StaleAtlas
 from .icons import icon_label, icon_name
-
-LOG = atlas_log.get("app")
 
 
 def bm_group(b: dict) -> str:
@@ -324,6 +320,10 @@ class BookmarksMixin:
             raise ValueError("a bookmark needs a name")
         look = clean_look(colour, icon, plain)
         with self._lock:  # the spot check and the append together (CodeRabbit)
+            # (the timelapse in view: user; checked here, with the append: before the lock, it could open in between,
+            # CodeRabbit)
+            if why := self.edit_refused():
+                raise ValueError(why)
             if gen is not None and not self.owns(gen):  # made for an atlas no longer open (CodeRabbit)
                 raise StaleAtlas()
             route = clean_route(route) if route else None
@@ -407,6 +407,7 @@ class BookmarksMixin:
         if not name.strip():
             raise ValueError("a bookmark needs a name")
         look = clean_look(colour, icon, True)  # (checked before anything changes)
+        old = b["name"]
         b.update(name=name.strip(), group=group.strip() or "Other", note=note)
         b.pop("category", None)
         for k, v in (("colour", colour), ("icon", icon)):
@@ -421,6 +422,9 @@ class BookmarksMixin:
             if not plain:
                 b.pop("plain")
         self._bookmarks_changed()
+        # (every change made through the page gets a Log tab line: user's rule; editing, moving, deleting and hiding
+        # wrote none)
+        self.events.log(f"bookmark {old!r} edited" + (f", now {b['name']!r}" if b["name"] != old else ""))
 
     @atlas_edit
     def set_bookmark_route(self, i: int, route: dict, gen: int | None = None) -> None:
@@ -468,7 +472,7 @@ class BookmarksMixin:
         with self._lock:
             self.atlas.bookmarks[:] = [b for u, b in self.bookmarks_by_id() if u not in gone]
         if names:
-            LOG.info(f"deleted bookmark(s): {names}")
+            self.events.log(f"deleted bookmark(s): {', '.join(repr(n) for n in names)}")
             self._bookmarks_changed()
         return names
 
@@ -480,9 +484,11 @@ class BookmarksMixin:
             ids: Their ids.
             group: The group.
         """
+        to = group.strip() or "Other"
         for i in ids:
-            self._bookmark(i)["group"] = group.strip() or "Other"
+            self._bookmark(i)["group"] = to
         self._bookmarks_changed()
+        self.events.log(f"moved {len(ids)} bookmark(s) to group {to!r}")
 
     @atlas_edit
     def new_group(self, name: str) -> None:
@@ -581,7 +587,7 @@ class BookmarksMixin:
                 self.events.publish("bookmarks", None)
         return len(gone)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def fold_groups(self, names: list[str], folded: bool) -> None:
         """Fold groups shut in the Bookmarks tab, or open them (kept per atlas: user: Fold all was forgotten).
 
@@ -597,7 +603,7 @@ class BookmarksMixin:
         self.events.log(f"{'Folded' if folded else 'Opened'} bookmark group(s): {', '.join(sorted(set(names)))}")
         self.events.publish("bookmarks", None)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def toggle_group(self, g: str) -> None:
         """Hide a group on the map, or show it again (kept per atlas in the settings).
 
@@ -613,7 +619,7 @@ class BookmarksMixin:
         self.events.log(f"bookmark group {g!r} {'hidden' if g in cur else 'shown'} on the map")
         self.events.publish("bookmarks", None)  # (drawn by the page: no tiles made again, user: it was slow)
 
-    @atlas_edit
+    @atlas_edit(in_view=True)
     def toggle_bookmark(self, i: int) -> None:
         """Hide one bookmark on the map, or show it again; in a hidden group, the group is shown and only this
         bookmark of it.
@@ -634,3 +640,4 @@ class BookmarksMixin:
         else:
             b["hidden"] = not b.get("hidden")
         self._bookmarks_changed()
+        self.events.log(f"bookmark {b['name']!r} {'hidden' if b.get('hidden') else 'shown'} on the map")

@@ -1,8 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { nextNew, routeBox, routeDone, routeTitle, savedRoute, tracking, useRoutes } from "@/hooks/map/UseRoutes";
 import { RouteGraph } from "@/logic/Routes";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { state } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
 
@@ -76,6 +76,40 @@ function Track({ path }: { path: number[] }) {
 	);
 }
 
+/** Every action that sets a route or your position, or flies along one, from buttons. */
+function Actions() {
+	const routes = useRoutes();
+	const saved = savedRoute(graph, [252, 253]);
+	return (
+		<>
+			<button type="button" disabled={!routes.graph} onClick={() => routes.trackRoute([252, 253])}>
+				track
+			</button>
+			<button type="button" onClick={() => routes.trackSaved(saved, 9)}>
+				track saved
+			</button>
+			<button type="button" onClick={() => routes.routeTo(253)}>
+				route to
+			</button>
+			<button type="button" onClick={() => routes.routeToNearest("Breach")}>
+				nearest
+			</button>
+			<button type="button" onClick={() => routes.setPlayer(252)}>
+				I'm here
+			</button>
+			<button type="button" onClick={routes.clearPlayer}>
+				forget
+			</button>
+			<button type="button" onClick={routes.nextMap}>
+				next
+			</button>
+			<button type="button" onClick={routes.clear}>
+				stop
+			</button>
+		</>
+	);
+}
+
 const apiGraph = {
 	nodes: [
 		{ id: 252, x: 0, y: 0, icons: [], status: "confirmed" },
@@ -104,6 +138,22 @@ describe("useRoutes: tracking", () => {
 				layers: { Route: true, "Saved routes": true },
 			}),
 		);
+	});
+
+	it("while the timelapse is open no route or position is set, changed or flown to: refused, said why (user)", async () => {
+		const tracked = { path: [252, 253], message: "2 maps left", at: 0 };
+		useAppStore.setState({ route: tracked, replay: { plan: {} as never, pos: 0, playing: false, recording: false } });
+		const { user, calls } = renderWithApp(<Actions />, { "GET /api/graph": apiGraph });
+		await waitFor(() => expect(screen.getByRole("button", { name: "track" })).toBeEnabled());
+		for (const name of ["track", "track saved", "route to", "nearest", "I'm here", "forget", "next", "stop"]) {
+			await user.click(screen.getByRole("button", { name }));
+			expect(useAppStore.getState()).toMatchObject({ error: TIMELAPSE_OPEN, errorBrief: true });
+			act(() => useAppStore.setState({ error: null }));
+		}
+		expect(useAppStore.getState().route).toBe(tracked); // (kept as it was: hidden meanwhile, never cleared)
+		expect(useAppStore.getState().fly).toBeNull(); // (no flight)
+		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
+		expect(calls.some((c) => c.path === "/api/settings")).toBe(false); // (your position as it was)
 	});
 
 	it("the Routes button already on: left as it is", async () => {

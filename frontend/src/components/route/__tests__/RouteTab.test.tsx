@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { RouteTab } from "@/components/route/RouteTab";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { state, types } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
 
@@ -99,6 +99,35 @@ describe("RouteTab", () => {
 		await user.click(await screen.findByRole("option", { name: "Breach" }));
 		await waitFor(() => expect(useAppStore.getState().route).toMatchObject({ path: [13, 12], at: 0 }));
 		expect(screen.getByRole("button", { name: "Next map" })).toBeInTheDocument();
+	});
+
+	it("while the timelapse is open its route and position controls are refused, said why (user: they'd conflict)", async () => {
+		useAppStore.getState().setRoute({ path: [12, 13], message: "1 map left", at: 0 });
+		useAppStore.setState({ replay: { plan: {} as never, pos: 0, playing: false, recording: false } });
+		const { user, calls } = renderWithApp(<RouteTab />, {
+			"GET /api/state": withPlayer,
+			"GET /api/graph": graph,
+			"GET /api/types": types,
+		});
+		await waitFor(() => expect(screen.getByRole("button", { name: /map #13/ })).toBeInTheDocument());
+		const controls = [
+			screen.getByRole("button", { name: "Set my position" }),
+			screen.getByRole("button", { name: "Go there" }),
+			screen.getByRole("button", { name: "Forget my position" }),
+			screen.getByRole("combobox", { name: "Route to the nearest" }),
+			screen.getByRole("button", { name: "Next map" }),
+			screen.getByRole("button", { name: "Stop tracking" }),
+			screen.getByRole("button", { name: /map #13/ }),
+		];
+		for (const c of controls) {
+			expect(c).toHaveAttribute("aria-disabled", "true");
+			expect(c).toHaveAttribute("title", TIMELAPSE_OPEN);
+			await user.click(c);
+		}
+		expect(screen.queryByRole("option")).toBeNull(); // (the nearest's list stays closed)
+		expect(useAppStore.getState()).toMatchObject({ error: TIMELAPSE_OPEN, mode: { kind: "normal" }, fly: null });
+		expect(useAppStore.getState().route).toMatchObject({ path: [12, 13], at: 0 }); // (kept for after)
+		expect(calls.some((c) => c.path === "/api/settings")).toBe(false);
 	});
 
 	it("Next map moves your position on with the route (user: you are here follows it)", async () => {

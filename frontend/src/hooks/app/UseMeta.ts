@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppQueryKeys } from "@/api/AppQueryKeys";
+import { KEEP_ASKING } from "@/api/ReactQuery";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 
 /** The app's colours and choices (never change while it runs). */
@@ -8,7 +9,6 @@ export function useMeta() {
 	return useQuery({
 		queryKey: AppQueryKeys.meta,
 		queryFn: () => app.getMeta(),
-		retry: 8,
-		retryDelay: (n) => Math.min(4000, 500 * 2 ** n),
+		...KEEP_ASKING,
 	});
 }

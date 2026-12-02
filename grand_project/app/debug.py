@@ -13,12 +13,9 @@ from pathlib import Path
 import numpy as np
 
 from grand_project import core
-from grand_project import logs as atlas_log
 
 from .atlaslock import atlas_edit
 from .constants import VERSION
-
-LOG = atlas_log.get("app")
 
 DEBUG_REASONS = {
     "wrong map": [
@@ -178,6 +175,7 @@ class DebugMixin:
         marks.append(mk)
         self._dbg_save()
         self.events.set_status(f"debug mark saved: {kind} ({reason})")
+        self.events.log(f"debug mark D{mk['id']} added: {kind} ({reason})")  # (its Log tab line: user's rule)
         return mk
 
     @atlas_edit
@@ -190,6 +188,7 @@ class DebugMixin:
         marks = self.debug_marks()
         marks[:] = [m for m in marks if m.get("id") != mid]
         self._dbg_save()
+        self.events.log(f"debug mark D{mid} deleted")
 
     @atlas_edit
     def clear_debug_marks(self) -> str:
@@ -211,5 +210,5 @@ class DebugMixin:
         backup.write_text(json.dumps(marks, indent=1), encoding="utf-8")
         marks.clear()
         self._dbg_save()
-        LOG.info(f"debug marks cleared ({backup.name} keeps a copy)")
+        self.events.log(f"debug marks cleared ({backup.name} keeps a copy)")
         return backup.name

@@ -235,6 +235,7 @@ def test_one_taken_out_during_a_question_stays_out(session, tmp_path, monkeypatc
 
     def ask(question, preview=None):
         session.take_waiting(0)  # A taken out by hand while B's question is open
+        assert session.events.log_lines[-1].endswith("to place by hand")  # (its Log tab line: user's rule)
         return False
 
     session.events.ask = ask

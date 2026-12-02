@@ -23,6 +23,7 @@ import type { ItemInfo } from "@/domain/map/ItemInfo";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
 import { useMeta } from "@/hooks/app/UseMeta";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useBookmarkActions } from "@/hooks/bookmarks/UseBookmarkActions";
 import { useInfo } from "@/hooks/find/UseInfo";
 import { useGoToMap } from "@/hooks/map/UseGoToMap";
@@ -30,10 +31,19 @@ import { useMapView } from "@/hooks/map/UseMapView";
 import { useRoutes } from "@/hooks/map/UseRoutes";
 import { bookmarkOf, newBookmark } from "@/logic/BookmarkOf";
 import { infoLook, type MapLook } from "@/logic/MapRarity";
-import { useAppStore } from "@/store/AppStore";
+import { refusedControl, useAppStore, useEditsRefused } from "@/store/AppStore";
 import { BookmarkMark } from "./BookmarkMark";
 import { MapEditItems } from "./MapMenu";
-import { IconLines, MapHeader, OneLineHeader, PathEnd, PathMark, PathsCount, Separator } from "./MapTooltip";
+import {
+	IconLines,
+	MapHeader,
+	MapRowRoom,
+	OneLineHeader,
+	PathEnd,
+	PathMark,
+	PathsCount,
+	Separator,
+} from "./MapTooltip";
 
 /** Screen px between the selected spot and the box's pointer. */
 const GAP = 18;
@@ -58,6 +68,21 @@ export function boxPlace(y: number, H: number, h: number, frame: number): { top:
 	const cut = h > room ? Math.max(LEAST, room - frame) : null;
 	const shown = cut === null ? h : cut + frame;
 	return { top: below ? y + GAP : y - GAP - shown, cut };
+}
+
+/**
+ * Where the details go beside the box (user: from its side, the box staying where it is): on its right where they fit,
+ * else on its left where they fit; fitting neither (a narrow map), on the side with more room, moved in to stay on the
+ * map, over the box (they ran past the map's edge: CodeRabbit). `left`, `w`: the box's left edge and width; `dw`: the
+ * details' width; `W`: the map's width (screen px).
+ *
+ * @returns Their left edge from the box's left edge.
+ */
+export function detailsPlace(left: number, w: number, dw: number, W: number): number {
+	if (left + w + dw <= W - EDGE) return w;
+	if (left - dw >= EDGE) return -dw;
+	const at = W - left - w >= left ? W - EDGE - dw : EDGE;
+	return Math.max(EDGE, Math.min(at, W - EDGE - dw)) - left;
 }
 
 /** What deleting a map asks: a map found by the screenshots is kept, shown with Removed; one you added goes for good
@@ -138,13 +163,12 @@ function Box({ info }: { info: ItemInfo }) {
 				t.style.bottom = below ? "" : "-17px";
 				t.style.transform = below ? "rotate(225deg)" : "rotate(45deg)";
 			}
-			// the details open from the box's side, the box staying where it is (user); on its left near the map's
-			// right edge
+			// the details open from the box's side, the box staying where it is (user): detailsPlace; no taller than
+			// the map leaves under their top, their rows scrolling (taller, they ran past the map's bottom: CodeRabbit)
 			const d = side.current;
 			if (d) {
-				const right = left + w + d.offsetWidth > W - EDGE && left - d.offsetWidth >= EDGE;
-				d.style.left = right ? "" : "100%";
-				d.style.right = right ? "100%" : "";
+				d.style.left = `${detailsPlace(left, w, d.offsetWidth, W)}px`;
+				d.style.maxHeight = `${Math.max(LEAST, H - EDGE - (top + d.offsetTop))}px`;
 			}
 		};
 		place();
@@ -242,9 +266,9 @@ function Details({ ref, info, top }: { ref: React.Ref<HTMLElement>; info: ItemIn
 	);
 	const node = info.kind === "node";
 	return (
-		<section ref={ref} aria-label="Details" className="absolute w-max" style={{ top, left: "100%" }}>
+		<section ref={ref} aria-label="Details" className="absolute flex w-max flex-col" style={{ top, left: "100%" }}>
 			<OneLineHeader>Details</OneLineHeader>
-			<div className="poe-tip-body flex flex-col gap-0.5 text-left">
+			<div className="poe-tip-body flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain text-left">
 				{node ? (
 					<>
 						{row("Seen", info.seen ? `in ${info.seen[0]} of ${info.seen[1]} screenshots` : "added by you")}
@@ -284,6 +308,11 @@ function Contents({
 	const debug = !!useAppState().data?.debug;
 	// a bookmarked map's own row (user): delete it, hide or show it; the details and the list follow (the app's event)
 	const bookmarks = useBookmarkActions();
+	// the timelapse in view: no edit (it only shows the atlas, user); hiding or showing a bookmark only changes its look
+	const refused = useEditsRefused();
+	const viewOnly = refused !== null;
+	// (a refused edit stays reachable, says why: refusedControl, spread after a button's own onClick)
+	const noEdit = refusedControl(refused);
 	// another map named here: the map goes there and it is selected
 	const goToMap = useGoToMap();
 	const node = info.kind === "node" ? info.id : (info.node ?? null);
@@ -361,13 +390,15 @@ function Contents({
 				}),
 		});
 	// small and square at the body's top right: ⋯, the gear (edits), Delete (user)
+	if (viewOnly) deletes.length = 0; // (the timelapse in view: it only shows the atlas, user)
 	const deleteButton = (
 		<button
 			type="button"
 			aria-label="Delete"
-			disabled={!deletes.length}
+			disabled={!deletes.length && !refused}
 			title={deletes.length ? deletes.map((d) => d.label).join(" / ") : "Nothing here to delete"}
 			onClick={deletes.length === 1 ? deletes[0].run : undefined}
+			{...noEdit}
 			className={`${SQUARE} poe-btn-red`}
 		>
 			<Trash2Icon className="size-4 text-red-300" aria-hidden />
@@ -376,14 +407,18 @@ function Contents({
 	const rarity = look?.rarity ?? "normal";
 	const icons = info.icons ?? [];
 	// the gear: on a map or a landmark (what it is), or anything with debug marks on
-	const edits = !!meta && (info.kind === "node" || info.kind === "landmark" || debug);
+	const edits = !viewOnly && !!meta && (info.kind === "node" || info.kind === "landmark" || debug);
 	const dots = (
 		<button
 			type="button"
 			aria-label="Details"
 			aria-expanded={details}
 			title={details ? "Hide the details" : "Details: the maps it connects to, how it was found"}
-			onClick={() => setDetails(!details)}
+			onClick={() => {
+				setDetails(!details);
+				// (a panel shown or hidden by a click: its Log tab line, user's rule)
+				logOnPage(app, [`Details of ${info.title} ${details ? "hidden" : "shown"}`]);
+			}}
 			className={SQUARE}
 		>
 			<EllipsisIcon className="size-4" aria-hidden />
@@ -418,7 +453,11 @@ function Contents({
 			deleteButton
 		);
 	const screenshots = (
-		<Button size="xs" onClick={() => showSources([info.x, info.y])}>
+		<Button
+			size="xs"
+			// (its dialog says it opened, and closed: the one place every dialog is said, pageChanges)
+			onClick={() => showSources([info.x, info.y])}
+		>
 			<ImagesIcon className="text-blue-400" aria-hidden />
 			Screenshots
 		</Button>
@@ -484,7 +523,7 @@ function Contents({
 							Go to map
 						</Button>
 					) : (
-						<Button size="xs" onClick={() => editBookmark(newBookmark(info, [info.x, info.y]))}>
+						<Button size="xs" onClick={() => editBookmark(newBookmark(info, [info.x, info.y]))} {...noEdit}>
 							<BookmarkIcon className="text-green-400" aria-hidden />
 							Bookmark
 						</Button>
@@ -516,7 +555,7 @@ function Contents({
 				</div>
 				<Separator rarity="normal" />
 				<div className="mt-1 grid grid-cols-2 gap-1.5">
-					<Button size="xs" onClick={() => editBookmark(mark)}>
+					<Button size="xs" onClick={() => editBookmark(mark)} {...noEdit}>
 						<BookmarkIcon className="text-green-400" aria-hidden />
 						Edit bookmark
 					</Button>
@@ -543,6 +582,8 @@ function Contents({
 						</>
 					)}
 					{info.kind === "node" && <PathsCount n={info.connected?.length ?? 0} />}
+					{/* (the box made wide enough for the list below beforehand: opening it doesn't widen the box) */}
+					{info.kind === "node" && <MapRowRoom />}
 					{info.kind === "node" && details && (
 						// ⋯ open: the maps its paths lead to, each with its kind (user); as wide as the box already is, so
 						// it doesn't move (app check: a longer line widened it and moved it over its spot)
@@ -551,6 +592,7 @@ function Contents({
 								<PathEnd
 									key={id}
 									id={id}
+									short
 									icons={routes.graph?.iconsOf(id) ?? []}
 									landmark={routes.graph?.landmarkOf(id)}
 									onClick={() => goToMap(id)}
@@ -579,28 +621,35 @@ function Contents({
 			</div>
 			{/* two equal columns: the gap between them is the box's middle (user) */}
 			<div className="mt-2 grid grid-cols-2 gap-1.5">
-				<Button size="xs" onClick={() => editBookmark(mark ?? newBookmark(info, [info.x, info.y]))}>
+				<Button size="xs" onClick={() => editBookmark(mark ?? newBookmark(info, [info.x, info.y]))} {...noEdit}>
 					<BookmarkIcon className="text-green-400" aria-hidden />
 					{mark ? "Edit bookmark" : "Bookmark"}
 				</Button>
 				{screenshots}
+				{/* (a route and your position refused in the timelapse, as edits are: user, they'd conflict) */}
 				<Button
 					size="xs"
 					disabled={node === null}
 					title={node === null ? undefined : `The fewest maps from where you are to map #${node}`}
 					onClick={() => node !== null && routes.routeTo(node)}
+					{...noEdit}
 				>
 					<RouteIcon className="text-sky-300" aria-hidden />
 					Route here
 				</Button>
 				{/* on your own position it takes it back (an "I'm here" by mistake stayed: user) */}
 				{node !== null && routes.player?.node === node ? (
-					<Button size="xs" onClick={routes.clearPlayer}>
+					<Button size="xs" onClick={routes.clearPlayer} {...noEdit}>
 						<MapPinIcon className="text-gold" aria-hidden />
 						I'm not here
 					</Button>
 				) : (
-					<Button size="xs" disabled={node === null} onClick={() => node !== null && routes.setPlayer(node)}>
+					<Button
+						size="xs"
+						disabled={node === null}
+						onClick={() => node !== null && routes.setPlayer(node)}
+						{...noEdit}
+					>
 						<MapPinIcon className="text-gold" aria-hidden />
 						I'm here
 					</Button>
@@ -618,6 +667,7 @@ function Contents({
 									yes: "Delete",
 								})
 							}
+							{...noEdit}
 						>
 							<BookmarkXIcon aria-hidden />
 							Delete bookmark

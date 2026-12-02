@@ -181,7 +181,7 @@ def test_png_pictures_are_cached_per_type_size_and_style():
     assert Image.open(io.BytesIO(a)).size == (24, 24)
     assert icons.icon_png("MapBoss", 24, "flat colour") is a  # from the cache
     assert icons.icon_png("MapBoss", 32, "flat colour") is not a
-    assert len(icons._PICTURES) == 2
+    assert len(icons._PICTURES.values) == 2
 
 
 def test_art_version_names_the_drawing_and_is_kept_a_while(monkeypatch):
@@ -237,3 +237,40 @@ def test_a_ring_measured_on_two_threads_at_once_is_there_for_both(monkeypatch):
         t.join()
     assert len(got) == 2 and all(g is not None for g in got)
     icons._FRAMES.clear()
+
+
+def test_the_ring_cache_keeps_only_the_current_art_versions_rings():
+    """Each art change measured the rings anew and kept every earlier version's for good (CodeRabbit)."""
+    icons._FRAMES.clear()
+    icons._FRAMES.values[("an older version", "special")] = None
+    icons._frame("special")
+    assert ("an older version", "special") not in icons._FRAMES.values
+    assert (icons.icon_art_version(), "special") in icons._FRAMES.values
+    icons._FRAMES.clear()
+
+
+def test_a_ring_let_go_between_looking_and_reading_is_measured_again(monkeypatch):
+    """Another request letting a ring go between a look and a read raised KeyError (CodeRabbit): one read."""
+
+    class GoneOnRead(dict):
+        def __contains__(self, key) -> bool:  # (it looks there, then it is gone)
+            return True
+
+    monkeypatch.setattr(icons._FRAMES, "values", GoneOnRead())
+    assert icons._frame("special") is not None
+
+
+def test_the_pictures_rings_and_rooms_are_kept_one_way():
+    """Each kept its values and let old art go its own way (one cleared past 4000, one dropped other versions, one kept
+    the newest), and the same bug was found in two of them (CodeRabbit): one cache for all three (user's rule)."""
+    assert all(isinstance(c, icons._ArtCache) for c in (icons._PICTURES, icons._FRAMES, icons._ROOMS))
+    c = icons._ArtCache(limit=3)
+    c.values[("an older version", "x")] = 1
+    assert c.get(("x",), lambda: 2) == 2
+    assert ("an older version", "x") not in c.values  # (older art's values let go)
+    assert c.get(("x",), lambda: 3) == 2  # (kept)
+    assert c.get(("none",), lambda: None) is None and c.get(("none",), lambda: 1) is None  # (None is a value too)
+    c.get(("y",), lambda: 0)
+    assert len(c.values) == 3
+    c.get(("z",), lambda: 0)
+    assert len(c.values) == 1  # (past its limit: started again)

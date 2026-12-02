@@ -58,6 +58,11 @@ export function tourTag(id: number): string {
 	return `tour:${id}`;
 }
 
+/** Whether a flight's tag is one of the tour's (tourTag): the tour stops its own flight when it ends. */
+export function isTourTag(tag: unknown): boolean {
+	return typeof tag === "string" && tag.startsWith("tour:");
+}
+
 /** The bottom curve, from the left side round to the bottom edge: the top one mirrored about the row the tool fitted
  * (user: the bottom's own line fades and its own trace cut into it; mirrored, the top's lies on it where it is solid),
  * carried on along its own slope past the picture's bottom (the mirror of the top edge lands short of it). */

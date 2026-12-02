@@ -9,7 +9,7 @@ import { collection, EMPTY, line, point } from "@/logic/map/Features";
 import { bookmarkIconLayer, bookmarkLayer, litRouteLayers, savedRouteLayer } from "@/logic/map/OverlayLayers";
 import { routeLines } from "@/logic/SavedRoutes";
 import { isSymbol, symbolImageId } from "@/logic/Symbols";
-import { useAppStore } from "@/store/AppStore";
+import { hiddenInTimelapse, useAppStore } from "@/store/AppStore";
 import { MapLayer, MapLayers } from "./MapLayer";
 
 /**
@@ -21,7 +21,7 @@ export function BookmarkLayer() {
 	const { geo, meta } = useMapView();
 	const bookmarks = useBookmarks().data;
 	const settings = useSettings();
-	const replaying = useAppStore((s) => s.replay !== null);
+	const replaying = useAppStore(hiddenInTimelapse);
 	const on = (!settings || layerOn(settings, "Bookmarks")) && !replaying;
 
 	// where a pin sits (View: on the icon row above its spot, or on the map node itself) and its size

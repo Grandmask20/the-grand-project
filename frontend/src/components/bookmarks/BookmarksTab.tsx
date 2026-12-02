@@ -9,7 +9,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { Bookmark, Bookmarks, SavedRoute } from "@/domain/bookmarks/Bookmarks";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useMeta } from "@/hooks/app/UseMeta";
+import { useBookmarkActions } from "@/hooks/bookmarks/UseBookmarkActions";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
+import { useStartTour } from "@/hooks/bookmarks/UseStartTour";
 import { routeBox, routeTitle } from "@/hooks/map/UseRoutes";
 import { bookmarkLook, type Look } from "@/logic/BookmarkLook";
 import { useAppStoreCalm } from "@/store/AppStore";
@@ -45,6 +47,7 @@ export function BookmarksTab() {
 	// an empty group)
 	const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
 	const s = useAppStoreCalm();
+	const startTour = useStartTour();
 	const [routeMenu, setRouteMenu] = useState<{
 		x: number;
 		y: number;
@@ -100,30 +103,29 @@ export function BookmarksTab() {
 	};
 
 	const adding = s.mode.kind === "bookmark";
+	// removed and hidden as the map's boxes and menus do it (useBookmarkActions: the tab had its own copy)
+	const actions = useBookmarkActions();
 	const remove = (ids: number[], name?: string, emptyGroups: string[] = []) =>
-		s.askConfirm({
-			title: "Delete bookmarks",
-			text: name
-				? `Delete "${name}"?`
-				: `Delete ${[
-						ids.length ? plural(ids.length, "bookmark") : "",
-						emptyGroups.length ? plural(emptyGroups.length, "empty group") : "",
-					]
-						.filter(Boolean)
-						.join(" and ")}?`,
-			yes: "Delete",
-			danger: true,
-			onYes: () =>
-				void Promise.all([
-					ids.length ? app.deleteBookmarks(ids) : null,
-					emptyGroups.length ? app.deleteGroups(emptyGroups) : null,
-				])
-					.then(() => {
-						setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))));
-						setPickedGroups((g) => new Set([...g].filter((n) => !emptyGroups.includes(n))));
-					})
-					.catch(fail),
-		});
+		actions.remove(
+			ids,
+			{
+				title: "Delete bookmarks",
+				text: name
+					? `Delete "${name}"?`
+					: `Delete ${[
+							ids.length ? plural(ids.length, "bookmark") : "",
+							emptyGroups.length ? plural(emptyGroups.length, "empty group") : "",
+						]
+							.filter(Boolean)
+							.join(" and ")}?`,
+				yes: "Delete",
+			},
+			() => {
+				setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))));
+				setPickedGroups((g) => new Set([...g].filter((n) => !emptyGroups.includes(n))));
+			},
+			emptyGroups,
+		);
 
 	return (
 		// anything else done here ends "Add bookmark" (user: it stayed on after editing and deleting bookmarks, and the
@@ -277,7 +279,7 @@ export function BookmarksTab() {
 							</button>
 							{/* its tour: the camera from one bookmark to the next (BookmarkTour) */}
 							{g.items.some((b) => !b.route) && (
-								<RowAction label={`Tour ${g.name}`} onClick={() => s.startTour(g.name)}>
+								<RowAction label={`Tour ${g.name}`} onClick={() => void startTour(g.name)}>
 									<PlayIcon className="size-4" />
 								</RowAction>
 							)}
@@ -327,7 +329,7 @@ export function BookmarksTab() {
 										<button
 											type="button"
 											aria-label={b.hidden ? `Show ${b.name}` : `Hide ${b.name}`}
-											onClick={() => void app.toggleBookmark(b.id).catch(fail)}
+											onClick={() => actions.toggle(b.id)}
 										>
 											{b.shown ? (
 												<EyeIcon className="size-[18px]" />

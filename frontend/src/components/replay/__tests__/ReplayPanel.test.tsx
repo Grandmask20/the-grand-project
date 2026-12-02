@@ -98,6 +98,19 @@ describe("ReplayPanel", () => {
 		exportFile.finishing = false;
 	});
 
+	it("its step buttons say how they moved it in the Log tab; one that moves nothing says nothing (app check)", async () => {
+		const { user, calls } = open({ "POST /api/log": { ok: true } });
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		await user.click(screen.getByRole("button", { name: "To the start" }));
+		await user.click(screen.getByRole("button", { name: "Step back" })); // (at the start already)
+		await user.click(screen.getByRole("button", { name: "Step forward" }));
+		await user.click(screen.getByRole("button", { name: "To the end" }));
+		await waitFor(() =>
+			expect(said()).toEqual(["Timelapse went to the start", "Timelapse stepped forward", "Timelapse went to the end"]),
+		);
+		expect(useAppStore.getState().replay?.pos).toBe(4);
+	});
+
 	it("closed from outside (the Timelapse tab, another atlas): a recording still running stops (CodeRabbit)", async () => {
 		vi.stubGlobal("MediaRecorder", FakeRecorder);
 		const canvas = { captureStream: () => ({}), clientWidth: 100, clientHeight: 100 };

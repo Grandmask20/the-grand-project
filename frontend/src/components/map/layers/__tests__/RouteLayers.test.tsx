@@ -1,11 +1,14 @@
 import { act, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RouteLayers } from "@/components/map/layers/RouteLayers";
 import { useAppStore } from "@/store/AppStore";
 import { state } from "@/test/Fixtures";
 import { features, renderOnMap } from "@/test/RenderOnMap";
+import { resetStore } from "@/test/RenderWithApp";
 
 vi.mock("react-map-gl/maplibre", () => import("@/test/ReactMapGlMock"));
+
+afterEach(resetStore);
 
 const graph = {
 	nodes: [
@@ -66,5 +69,18 @@ describe("RouteLayers", () => {
 		const settings = { ...state.settings, layers: { ...state.settings.layers, Route: false } };
 		const { fm } = renderOnMap(<RouteLayers />, { "GET /api/state": { ...state, settings } });
 		expect(fm.layers.find((l) => l.id === "route")?.layout.visibility).toBe("none");
+	});
+
+	it("hides while the timelapse is open, the route kept for after (user: not part of how the atlas was made)", async () => {
+		const { fm } = renderOnMap(<RouteLayers />, { "GET /api/graph": graph });
+		act(() => useAppStore.setState({ route: { path: [1, 2, 3] } as never }));
+		await waitFor(() => expect(features(fm, "route")).toHaveLength(1));
+		const shown = () => fm.layers.find((l) => l.id === "route")?.layout.visibility;
+		expect(shown()).not.toBe("none");
+		act(() => useAppStore.setState({ replay: { plan: {} as never, pos: 0, playing: false, recording: false } }));
+		await waitFor(() => expect(shown()).toBe("none"));
+		expect(useAppStore.getState().route).toEqual({ path: [1, 2, 3] }); // (not cleared)
+		act(() => useAppStore.setState({ replay: null }));
+		await waitFor(() => expect(shown()).not.toBe("none"));
 	});
 });

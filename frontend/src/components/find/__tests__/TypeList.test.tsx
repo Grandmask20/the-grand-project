@@ -66,6 +66,24 @@ describe("TypeList", () => {
 		expect(useAppStore.getState().query).toBe("");
 	});
 
+	it("its x says it cleared the search in the Log tab, as the search box's does (it said nothing: app check)", async () => {
+		const { user, calls } = renderWithApp(<TypeList onList={vi.fn()} />, {
+			"GET /api/types": types,
+			"POST /api/log": { ok: true },
+		});
+		await screen.findByText("Places");
+		act(() => {
+			useAppStore.getState().setQuery("breach");
+			useAppStore.getState().setResults(found, '1 match(es) for "breach"');
+		});
+		await user.click(screen.getByRole("button", { name: "Clear the search" }));
+		await waitFor(() =>
+			expect(calls.filter((c) => c.path === "/api/log").map((c) => c.body)).toEqual([
+				{ lines: ["Find: search cleared"] },
+			]),
+		);
+	});
+
 	it("no Bookmark all while a search is still coming (it would save the rows before under its name: CodeRabbit)", async () => {
 		renderWithApp(<TypeList onList={vi.fn()} />, { "GET /api/types": types });
 		await screen.findByText("Places");

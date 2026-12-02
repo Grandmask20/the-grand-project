@@ -425,6 +425,89 @@ def test_every_answer_says_which_atlas_it_is_for(app):
     assert call(srv, "/api/types")[1]["X-Atlas-Gen"] == str(srv.session.generation)
 
 
+def test_the_timelapse_answer_is_refused_when_another_atlas_opens_while_it_is_read(app, monkeypatch):
+    """Checked as the state's answer is: an atlas opened while it was read paired the old one's timelapse with the new
+    one's stamp (CodeRabbit); refused instead (the page asks again)."""
+    srv, _a, b = app
+    read = srv.session.replay_now
+
+    def switched():  # (another atlas opened while it was read)
+        plan = read()
+        srv.session.open_atlas(b)
+        return plan
+
+    st, h, body = call(srv, "/api/replay")
+    assert st == 200 and h["X-Atlas-Gen"] == str(srv.session.generation) and json.loads(body) is None
+    monkeypatch.setattr(srv.session, "replay_now", switched)
+    st, _h, body = call(srv, "/api/replay")
+    assert st == 409 and json.loads(body)["stale"] is True
+
+
+def test_a_waiting_screenshot_taken_logs_in_the_atlas_it_was_taken_from(session, two, monkeypatch):
+    """Its line was written once the lock was let go, with the scope of whatever atlas was open by then: an atlas opened
+    right after got it (CodeRabbit). It keeps the scope it was taken in."""
+    from types import SimpleNamespace
+
+    a, b = two
+    session.open_atlas(a)
+    scope_a = session.opened.scope
+    session._pending_watch.append(SimpleNamespace(path=str(a.parent / "shot.png"), sha="sha-1"))
+    publish = session.events.publish
+
+    def switched(kind, data):  # (another atlas opened right after the lock was let go)
+        publish(kind, data)
+        if kind == "lists":
+            session.open_atlas(b)
+
+    monkeypatch.setattr(session.events, "publish", switched)
+    said: list = []
+    log = session.events.log
+    monkeypatch.setattr(session.events, "log", lambda text, scope=None: (said.append((text, scope)), log(text, scope)))
+    session.take_waiting(0)
+    assert session.opened.scope != scope_a  # (B open now)
+    assert ("took waiting screenshot shot.png to place by hand", scope_a) in said
+
+
+def test_save_and_its_log_line_are_one_step_no_switch_between(session, two, monkeypatch):
+    """Save, then its line, with nothing holding off a switch between them: an atlas opened meanwhile got the line
+    (CodeRabbit). One locked step now: a switch asked for during the save waits at the session lock, and the line is
+    written while the save still holds it (checked there, not by waiting a moment: CodeRabbit)."""
+    a, b = two
+    session.open_atlas(a)
+    gen_a = session.generation
+    at_lock = threading.Event()
+    take = session._lock.acquire
+
+    def acquire(*args, **kwargs):
+        if threading.current_thread().name == "switch":
+            at_lock.set()  # (the switch asks for the lock the save holds)
+        return take(*args, **kwargs)
+
+    monkeypatch.setattr(session._lock, "acquire", acquire)
+    switching = threading.Thread(target=session.open_atlas, args=(b,), name="switch", daemon=True)
+    write = session.atlas.save
+
+    def save(path):  # (another atlas asked for while it saves; opening B saves A again: once)
+        write(path)
+        if switching.ident is None:
+            switching.start()
+            assert at_lock.wait(5)  # (it waits at the lock now)
+
+    monkeypatch.setattr(session.atlas, "save", save)
+    said: list = []
+    log = session.events.log
+
+    def logged(text, scope=None):  # (which atlas is open, and whether the save still holds the lock, as it is said)
+        said.append((text, session.generation, session._lock._is_owned()))
+        log(text, scope)
+
+    monkeypatch.setattr(session.events, "log", logged)
+    session.save(said=True)
+    switching.join(10)
+    assert session.generation != gen_a  # (B opened once the save and its line were done)
+    assert ("atlas saved", gen_a, True) in said
+
+
 def test_a_change_made_for_a_is_refused_once_b_is_open(app):
     srv, a, b = app
     g_a = str(srv.session.generation)
@@ -435,12 +518,15 @@ def test_a_change_made_for_a_is_refused_once_b_is_open(app):
     assert st == 409 and json.loads(body)["stale"] is True
     st, _h, _body = call(srv, "/api/atlas/save", "POST", {}, {"X-Atlas-Gen": g_a})
     assert st == 409
+    # closing the timelapse too: it is the open atlas's (user: a late close for A closed B's)
+    assert call(srv, "/api/replay/close", "POST", {}, {"X-Atlas-Gen": g_a})[0] == 409
     srv.session.save()
     assert file_of(b)["bookmarks"] == before  # nothing of A's landed in B
     g_b = str(srv.session.generation)
     st, _h, _body = call(srv, "/api/bookmarks", "POST", {"x": 50, "y": 50, "name": "for B"}, {"X-Atlas-Gen": g_b})
     assert st == 200
     assert call(srv, "/api/atlas/save", "POST", {})[0] == 200  # (no header: an older page or a script)
+    assert srv.session.events.log_lines[-1].endswith("atlas saved")  # (Save, in the Log tab: user's rule)
     # not about one atlas: settings and answering a question go through with an old generation
     assert call(srv, "/api/settings", "PATCH", {"ui": {"labels": True}}, {"X-Atlas-Gen": g_a})[0] == 200
 
@@ -458,7 +544,10 @@ def test_the_times_seen_picture_is_kept_per_atlas(app, tmp_path):
 
 def test_the_server_knows_which_calls_belong_to_no_atlas():
     assert all(p.startswith("/api/") for p in S.GEN_FREE)
-    assert not any("/api/atlas/save".startswith(p) or "/api/atlas/close".startswith(p) for p in S.GEN_FREE)
+    assert not any(
+        any(route.startswith(p) for route in ("/api/atlas/save", "/api/atlas/close", "/api/replay/close"))
+        for p in S.GEN_FREE
+    )
 
 
 def test_a_refused_switch_leaves_auto_add_on(session, two, monkeypatch):

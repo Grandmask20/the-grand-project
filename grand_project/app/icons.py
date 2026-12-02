@@ -8,6 +8,8 @@ import os
 import re
 import time
 import zipfile
+from collections.abc import Callable
+from typing import TypeVar
 
 import cv2
 import numpy as np
@@ -28,13 +30,55 @@ from .constants import (
     ICON_FRAME_SOLID,
     ICON_INFO,
     ICON_INNER_FILL,
+    ICON_PICTURES_KEPT,
     ICON_ROOM_PROBE,
     ICON_ROW_DY,
     ICON_ROW_STEP,
     ICON_STYLES,
 )
 
-_PICTURES: dict = {}  # PNG bytes per (art version, type, size, style) (icon_png)
+_T = TypeVar("_T")
+_MISSING = object()  # (not kept: None is a value too, a ring that isn't there)
+
+
+class _ArtCache:
+    """What is worked out from the icon art, kept per art version (icon_art_version). The pictures, the rings and the
+    rooms each kept it and let old art go their own way, and the same bug was found in two of them (CodeRabbit): one
+    way for all three (user's rule).
+
+    A value is looked at once (another request may let it go between two looks: CodeRabbit), worked out before it is
+    kept (a request meanwhile works it out too, never takes half of one: self review) and kept under its art version: a
+    new version lets every older one's values go (each art change kept its own copies for good: CodeRabbit). Past
+    `limit` values it starts again (pictures come in many sizes).
+    """
+
+    def __init__(self, limit: int | None = None):
+        """Args:
+        limit: Values kept at most (None: no limit).
+        """
+        self.values: dict[tuple, object] = {}
+        self.limit = limit
+
+    def get(self, key: tuple, make: Callable[[], _T]) -> _T:
+        """The value for `key` with the current art, worked out by `make` when not kept yet."""
+        full = (icon_art_version(), *key)
+        hit = self.values.get(full, _MISSING)
+        if hit is not _MISSING:
+            return hit  # type: ignore[return-value]
+        value = make()
+        for old in [k for k in list(self.values) if k[0] != full[0]]:
+            self.values.pop(old, None)
+        if self.limit is not None and len(self.values) >= self.limit:
+            self.values.clear()
+        self.values[full] = value
+        return value
+
+    def clear(self) -> None:
+        """Let every value go."""
+        self.values.clear()
+
+
+_PICTURES = _ArtCache(ICON_PICTURES_KEPT)  # PNG bytes per (type, size, style) (icon_png)
 
 
 _ART_VERSION: tuple[float, str] | None = None  # (when worked out, the version)
@@ -217,25 +261,21 @@ def _cut_to_art(im: Image.Image) -> Image.Image:
     return im.crop(bbox) if bbox else im
 
 
-_FRAMES: dict[tuple[str, str], tuple | None] = {}  # (art version, ring name) -> _frame's ring, or None
+_FRAMES = _ArtCache()  # ring name -> _frame's ring, or None (no such ring)
 
 
 def _frame(kind: str = "") -> tuple | None:
     """A ring of the game's atlas icons (atlasiconframe<kind>): (picture, its hole's centre x and y, its outer edge's
-    and its hole's radius from there), measured on its solid part; None without it.
-
-    Kept per art version (new art is measured again). Measured before it is kept: a request on another thread meanwhile
-    measures it too, where it took a ring not there yet and drew the plain one, kept a year (self review).
+    and its hole's radius from there), measured on its solid part; None without it. Kept per art version (_ArtCache).
     """
-    key = (icon_art_version(), kind)
-    if key in _FRAMES:
-        return _FRAMES[key]
-    ring = None
-    with contextlib.suppress(OSError, ValueError):
-        im = Image.open(rc_paths.ref("atlas_icon_content") / f"atlasiconframe{kind}.webp").convert("RGBA")
-        ring = _measure_ring(im)
-    _FRAMES[key] = ring
-    return ring
+
+    def measure() -> tuple | None:
+        with contextlib.suppress(OSError, ValueError):
+            im = Image.open(rc_paths.ref("atlas_icon_content") / f"atlasiconframe{kind}.webp").convert("RGBA")
+            return _measure_ring(im)
+        return None
+
+    return _FRAMES.get((kind,), measure)
 
 
 def _measure_ring(im: Image.Image) -> tuple | None:
@@ -323,22 +363,19 @@ def icon_room(raw: str, style: str = "game art") -> float:
     return (ring[3] + ICON_FRAME_MARGIN) / (plain[3] + ICON_FRAME_MARGIN)
 
 
-_ROOMS: dict[str, dict[str, dict[str, float]]] = {}  # art version -> icon_rooms
+_ROOMS = _ArtCache()  # () -> icon_rooms
 
 
 def icon_rooms() -> dict[str, dict[str, float]]:
     """icon_room of every type whose picture reaches past the plain ring, per icon style (the page's map info:
-    sprite.rooms[style]); worked out once per art version."""
-    version = icon_art_version()
-    hit = _ROOMS.get(version)
-    if hit is None:
-        hit = {
+    sprite.rooms[style]); worked out once per art version (_ArtCache)."""
+    return _ROOMS.get(
+        (),
+        lambda: {
             style: {raw: k for raw in ICON_FRAME_OF if (k := round(icon_room(raw, style), 3)) > 1.0}
             for style in ICON_STYLES
-        }
-        _ROOMS.clear()
-        _ROOMS[version] = hit
-    return hit
+        },
+    )
 
 
 def _square_in_ring(f, raw: str, size: int) -> Image.Image | None:
@@ -485,12 +522,10 @@ def icon_png(raw: str, size: int = 64, style: str = "game art") -> bytes:
     Returns:
         The PNG file's bytes.
     """
-    key = (icon_art_version(), raw, size, style)  # (a taught crop or new art: drawn again)
-    hit = _PICTURES.get(key)  # read once: another request may clear the cache meanwhile (CodeRabbit)
-    if hit is None:
-        if len(_PICTURES) > 4000:  # old versions' pictures
-            _PICTURES.clear()
+
+    def draw() -> bytes:
         buf = io.BytesIO()
         icon_picture(raw, size, style).save(buf, "PNG")
-        hit = _PICTURES[key] = buf.getvalue()
-    return hit
+        return buf.getvalue()
+
+    return _PICTURES.get((raw, size, style), draw)  # (a taught crop or new art: a new art version, drawn again)

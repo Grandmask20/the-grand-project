@@ -10,13 +10,14 @@ import { collection, EMPTY, line, point } from "@/logic/map/Features";
 import { routeLayers } from "@/logic/map/OverlayLayers";
 import { routeParts, runLeg } from "@/logic/RouteRun";
 import { routeMarks } from "@/logic/Routes";
-import { useAppStore } from "@/store/AppStore";
+import { hiddenInTimelapse, useAppStore } from "@/store/AppStore";
 import { MapLayer, MapLayers } from "./MapLayer";
 
 /** The route found (Route tab) or being picked (Route, top bar): the line along its paths, its dashes marching
  * toward where it goes, and its maps ringed; untracked, a runner walks the whole route. Tracked, the map shows what the
  * Route page's steps say: the maps run greyed, the map you are on marked, the next map ringed as the runner walking to
- * it (its "next" wears the same dot), and the way ahead with its dashes marching. */
+ * it (its "next" wears the same dot), and the way ahead with its dashes marching. Hidden while the timelapse is open,
+ * kept for after (user). */
 export function RouteLayers() {
 	const { geo } = useMapView();
 	const tracked = useAppStore((s) => s.route);
@@ -25,7 +26,8 @@ export function RouteLayers() {
 	const route = useMemo(() => (draft ? { path: draft, at: undefined } : tracked), [draft, tracked]);
 	const graph = useRouteGraph(!!route);
 	const settings = useShownSettings(); // (with the layers you're working on: user)
-	const on = !settings || layerOn(settings, "Route");
+	const hidden = useAppStore(hiddenInTimelapse);
+	const on = (!settings || layerOn(settings, "Route")) && !hidden;
 
 	const { run, path, nodes, here, next, leg, legMaps } = useMemo(() => {
 		const none = { run: EMPTY, path: EMPTY, nodes: EMPTY, here: EMPTY, next: EMPTY, leg: [] as LngLat[], legMaps: 0 };
@@ -57,7 +59,8 @@ export function RouteLayers() {
 	}, [geo, route, graph]);
 	const specs = useMemo(() => routeLayers(geo, on), [geo, on]);
 	// a saved route lit up (Bookmarks, Adjust route) marches too, as every route shown does
-	const lit = useAppStore((s) => s.routeLit !== null || s.mode.kind === "route-edit");
+	// (none while the timelapse is open: the lit route hides then, as every route does)
+	const lit = useAppStore((s) => (s.routeLit !== null || s.mode.kind === "route-edit") && !hiddenInTimelapse(s));
 	useRouteRun(leg, legMaps, on, (on && !!route && route.path.length > 1) || lit);
 
 	return (

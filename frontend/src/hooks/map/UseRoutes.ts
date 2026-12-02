@@ -4,7 +4,7 @@ import { usePlayer, useSettings, useUpdateSettings } from "@/hooks/app/UseSettin
 import { useRouteGraph } from "@/hooks/map/UseGraph";
 import { nextNew, type RouteGraph } from "@/logic/Routes";
 import { legsOf, routeLines, savedRouteOf, visitOrder } from "@/logic/SavedRoutes";
-import { useAppStore } from "@/store/AppStore";
+import { editsRefused, useAppStore } from "@/store/AppStore";
 import { plural } from "@/utils/Format";
 
 export { nextNew }; // (the Route page and its tests read it here)
@@ -18,12 +18,23 @@ export function useRoutes() {
 	const setRoute = useAppStore((s) => s.setRoute);
 	const setMode = useAppStore((s) => s.setMode);
 
+	// while the timelapse is open no route or position is set, changed or flown to (user: "it should just refuse,
+	// since it would conflict"; both are hidden meanwhile, never cleared): the one check for every caller (the box,
+	// the map's menu, the Route tab, a saved route's menu), said as a refused map mode is
+	const refused = useCallback(() => {
+		const st = useAppStore.getState();
+		const why = editsRefused(st);
+		if (why) st.showError(why, true);
+		return why !== null;
+	}, []);
+
 	const setPlayer = useCallback(
 		(node: number) => {
+			if (refused()) return;
 			const p = graph?.at(node);
 			if (p) update.mutate({ ui: { player: { x: p[0], y: p[1], node, atlas } } });
 		},
-		[graph, update, atlas],
+		[graph, update, atlas, refused],
 	);
 
 	const need = useCallback(() => {
@@ -41,6 +52,7 @@ export function useRoutes() {
 
 	const routeTo = useCallback(
 		(node: number) => {
+			if (refused()) return;
 			const from = need();
 			if (from === null || !graph) return;
 			show(
@@ -48,11 +60,12 @@ export function useRoutes() {
 				`No path from your map to map #${node} in this atlas.`,
 			);
 		},
-		[need, graph, show],
+		[need, graph, show, refused],
 	);
 
 	const routeToNearest = useCallback(
 		(icon: string, label = icon) => {
+			if (refused()) return;
 			const from = need();
 			if (from === null || !graph) return;
 			show(
@@ -60,16 +73,19 @@ export function useRoutes() {
 				`No reachable map with ${label}.`,
 			);
 		},
-		[need, graph, show],
+		[need, graph, show, refused],
 	);
 
-	const clear = useCallback(() => setRoute(null), [setRoute]);
+	const clear = useCallback(() => {
+		if (!refused()) setRoute(null);
+	}, [setRoute, refused]);
 
 	/** Forget your position (user: an "I'm here" clicked by mistake couldn't be taken back). */
 	const clearPlayer = useCallback(() => {
+		if (refused()) return;
 		update.mutate({ ui: { player: null } });
 		setRoute(null);
-	}, [update, setRoute]);
+	}, [update, setRoute, refused]);
 
 	const flyTo = useAppStore((s) => s.flyTo);
 	const setTab = useAppStore((s) => s.setTab);
@@ -83,28 +99,30 @@ export function useRoutes() {
 	const routeOff = settings?.layers?.Route === false;
 	const trackRoute = useCallback(
 		(path: number[], saved?: number) => {
-			if (path.length < 1) return;
+			if (path.length < 1 || refused()) return;
 			if (routeOff) update.mutate({ layers: { Route: true, "Saved routes": true } });
 			setRoute({ path, message: tracking(path, 0), at: 0, ...(saved !== undefined ? { saved } : {}) });
 			const p = graph?.at(path[0]);
 			if (p) flyTo(p[0], p[1], 0.6);
 			setTab("route");
 		},
-		[setRoute, graph, flyTo, setTab, update, routeOff],
+		[setRoute, graph, flyTo, setTab, update, routeOff, refused],
 	);
 	const trackRef = useRef(trackRoute);
 	trackRef.current = trackRoute;
 
 	/** Track a saved route (Start tracking now on it in Bookmarks): its maps as they are on this atlas, branches run
-	 * where they split off. False when its maps aren't on this atlas any more. */
+	 * where they split off. False when its maps aren't on this atlas any more (refused in the timelapse: true, the
+	 * reason said already). */
 	const trackSaved = useCallback(
 		(r: SavedRoute, id: number) => {
+			if (refused()) return true;
 			const legs = graph ? legsOf(r, graph) : null;
 			if (!legs) return false;
 			trackRoute(visitOrder(legs), id);
 			return true;
 		},
-		[graph, trackRoute],
+		[graph, trackRoute, refused],
 	);
 
 	/** The next map of the route tracked, and the map goes there (the maps passed again on the way back from a branch
@@ -112,14 +130,14 @@ export function useRoutes() {
 	 * follow Next map). */
 	const nextMap = useCallback(() => {
 		const r = useAppStore.getState().route;
-		if (!r || r.at === undefined) return;
+		if (!r || r.at === undefined || refused()) return;
 		const at = nextNew(r.path, r.at);
 		if (at === null) return;
 		setRoute({ ...r, at, message: tracking(r.path, at) });
 		setPlayer(r.path[at]);
 		const p = graph?.at(r.path[at]);
 		if (p) flyTo(p[0], p[1], 0.6);
-	}, [setRoute, setPlayer, graph, flyTo]);
+	}, [setRoute, setPlayer, graph, flyTo, refused]);
 
 	return { graph, player, setPlayer, clearPlayer, routeTo, routeToNearest, clear, trackRoute, trackSaved, nextMap };
 }

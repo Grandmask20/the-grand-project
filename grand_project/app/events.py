@@ -276,6 +276,11 @@ class Events:
                 box["picked"] = [g for g in picked if isinstance(g, str) and g in box["allowed"]]
             box["answer"] = bool(yes)
             box["event"].set()
+            picked_now = box.get("picked")
+        # (the answer you gave, in the Log tab: user's rule, every change made through the page; outside the lock, which
+        # log takes too)
+        said = f" ({', '.join(picked_now)})" if picked_now else ""
+        self.log(f"answered {'yes' if yes else 'no'}{said}: {box['question']}")
         return True
 
     def end_questions(self) -> int:

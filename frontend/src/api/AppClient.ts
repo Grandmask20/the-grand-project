@@ -44,7 +44,7 @@ export function createAppClient(http: Http) {
 		answer: (id: number, yes: boolean, picked?: string[]) =>
 			http.send<Ok>("POST", `/api/questions/${id}`, picked ? { yes, picked } : { yes }),
 		quit: () => http.send<Ok>("POST", "/api/quit"),
-		log: (lines: string[]) => http.send<Ok>("POST", "/api/log", { lines }),
+		log: (lines: string[], opts?: { keepalive?: boolean }) => http.send<Ok>("POST", "/api/log", { lines }, opts),
 		eventsUrl: () => http.url("/api/events"),
 
 		// atlases
@@ -162,6 +162,8 @@ export function createAppClient(http: Http) {
 		},
 		openReplay: () => http.send<ReplayPlan>("POST", "/api/replay/open"),
 		closeReplay: () => http.send<Ok>("POST", "/api/replay/close"),
+		/** The timelapse the app has open, null when none (a page loaded meanwhile brings it back: useTimelapseBack). */
+		getReplay: () => http.get<ReplayPlan | null>("/api/replay"),
 		setReplay: (change: Partial<ReplaySettings>) => http.send<ReplayPlan>("PATCH", "/api/replay", change),
 		getFog: () => http.get<ReplayFog>("/api/replay/fog"),
 	};

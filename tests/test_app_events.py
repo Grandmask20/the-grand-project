@@ -41,6 +41,7 @@ def test_a_question_waits_for_the_page_and_is_no_without_one():
     assert ev.answer(asked["data"]["id"], True)
     t.join(5)
     assert got["yes"] is True and not ev.open_questions()
+    assert ev.log_lines[-1].endswith("answered yes: Add it?")  # (your answer in the Log tab: user's rule)
     assert not ev.answer(999, True)
 
 

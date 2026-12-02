@@ -70,7 +70,6 @@ GEN_FREE = (
     "/api/settings",
     "/api/quit",
     "/api/questions/",
-    "/api/replay/close",
     "/api/update",
 )
 
@@ -485,6 +484,7 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", "/api/quit")
     def post_quit(self, q) -> None:
         """Save everything and stop the app."""
+        self.S.events.log("quit the app")  # (in the log file: the Log tab goes with the app)
         self._json({"ok": True})
         threading.Thread(target=self.server.quit, daemon=True).start()  # type: ignore[attr-defined]
 
@@ -566,8 +566,7 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", "/api/atlas/save")
     def post_save(self, q) -> None:
         """Save the atlas."""
-        self.S.save()
-        self.S.events.set_status(f"saved {self.S.path}" if self.S.path else "nothing to save")
+        self.S.save(said=True)  # (said in the Log tab, the save and its line one step: the saves the app makes, none)
         self._json({"ok": True})
 
     @route("POST", "/api/atlas/close")
@@ -1062,6 +1061,16 @@ class Handler(BaseHTTPRequestHandler):
         self.S.replay_close()
         self._json({"ok": True})
 
+    @route("GET", "/api/replay")
+    def get_replay(self, q) -> None:
+        """The open timelapse's plan, null when none is open (a page loaded meanwhile brings it back)."""
+        gen = self.S.generation
+        plan = self.S.replay_now()
+        if self.S.generation != gen:  # another atlas opened while it was read: refused, never a mix (CodeRabbit)
+            raise StaleAtlas()
+        self._resp_gen = gen
+        self._json(plan)
+
     @route("PATCH", "/api/replay")
     def patch_replay(self, q) -> None:
         """Change replay settings."""
@@ -1118,6 +1127,7 @@ def meta() -> dict:
         "colour_by": list(C.COLOUR_BY),
         "colour_spreads": list(C.COLOUR_SPREADS),
         "tint_alpha": C.REPLAY_TINT_ALPHA,
+        "pick": {"path_px": C.PICK_PATH_PX},  # (the hover finds a path as near as a click does)
         "replay": {
             "types": list(C.REPLAY_TYPES),
             "reveals": list(C.REPLAY_REVEALS),

@@ -1,15 +1,16 @@
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { BookmarkAll } from "@/components/find/ResultRows";
 import { Button } from "@/components/ui/button";
 import type { ResultRow } from "@/domain/find/SearchResult";
 import { useBookmarkActions } from "@/hooks/bookmarks/UseBookmarkActions";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
 import { useRouteGraph } from "@/hooks/map/UseGraph";
+import { useMapKeys } from "@/hooks/map/UseMapKeys";
 import { useMapLibre } from "@/hooks/map/UseMapLibre";
 import { useMapView } from "@/hooks/map/UseMapView";
 import { bookmarksOnMaps } from "@/logic/BookmarkOf";
 import { PICK_BLUE } from "@/logic/map/OverlayLayers";
-import { useAppStore } from "@/store/AppStore";
+import { editsRefused, useAppStore } from "@/store/AppStore";
 import { BoxPickedLayers } from "./layers/BoxPickedLayers";
 
 /** Less than this many screen px across is a click, not a box. */
@@ -56,29 +57,36 @@ export function BoxSelect() {
 			),
 		);
 	});
+	// the box being dragged (a ref: Esc lets it go from the map's keys, below)
+	const dragging = useRef<Box | null>(null);
 	useEffect(() => {
 		const el = map.getCanvasContainer();
-		let drag: Box | null = null;
 		const local = (e: MouseEvent): [number, number] => {
 			const r = el.getBoundingClientRect();
 			return [e.clientX - r.left, e.clientY - r.top];
 		};
 		const down = (e: MouseEvent) => {
-			if (e.button !== 0 || !e.shiftKey || useAppStore.getState().mode.kind !== "normal") return;
+			const st = useAppStore.getState();
+			// (not in a map mode)
+			if (e.button !== 0 || !e.shiftKey || st.mode.kind !== "normal") return;
 			e.preventDefault();
+			// nor while the timelapse is open (it takes the map, user): refused and said, as a map mode is (it said
+			// nothing: user's rule, one way)
+			const why = editsRefused(st);
+			if (why) return st.showError(why, true);
 			const [x, y] = local(e);
-			drag = { x0: x, y0: y, x1: x, y1: y };
-			setBox(drag);
+			dragging.current = { x0: x, y0: y, x1: x, y1: y };
+			setBox(dragging.current);
 		};
 		const move = (e: MouseEvent) => {
-			if (!drag) return;
+			if (!dragging.current) return;
 			const [x, y] = local(e);
-			drag = { ...drag, x1: x, y1: y };
-			setBox(drag);
+			dragging.current = { ...dragging.current, x1: x, y1: y };
+			setBox(dragging.current);
 		};
 		const up = () => {
-			const b = drag;
-			drag = null;
+			const b = dragging.current;
+			dragging.current = null;
 			setBox(null);
 			if (b && Math.max(Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0)) >= LEAST) pick(b);
 		};
@@ -91,6 +99,14 @@ export function BoxSelect() {
 			window.removeEventListener("mouseup", up);
 		};
 	}, [map]);
+	// Esc lets a drag go with the picks (letting go of the mouse after it picked the maps again: CodeRabbit): first in
+	// the map's keys, leaving the key on for the selections (the picks go with them: one Esc)
+	useMapKeys("box-drag", (e) => {
+		if (e.key !== "Escape" || !dragging.current) return false;
+		dragging.current = null;
+		setBox(null);
+		return false;
+	});
 
 	const rows = useMemo(
 		() =>
@@ -106,6 +122,10 @@ export function BoxSelect() {
 	const marks = useBookmarks(picked.length > 0).data;
 	const onPicked = useMemo(() => (marks ? bookmarksOnMaps(marks.groups, picked) : []), [marks, picked]);
 	const bookmarks = useBookmarkActions();
+	// done, the picks it was for go, not newer ones (a box drawn while Bookmark all saved was cleared too: CodeRabbit)
+	const letGo = (these: number[]) => () => {
+		if (useAppStore.getState().boxPicked === these) setPicked([]);
+	};
 	const unBookmark = () =>
 		bookmarks.remove(
 			onPicked.map((b) => b.id),
@@ -114,7 +134,7 @@ export function BoxSelect() {
 				text: `Remove the ${onPicked.length === 1 ? "bookmark" : `${onPicked.length} bookmarks`} on the picked maps?`,
 				yes: "Remove",
 			},
-			() => setPicked([]),
+			letGo(picked),
 		);
 
 	return (
@@ -148,7 +168,7 @@ export function BoxSelect() {
 						</b>
 					</span>
 					{/* bookmarked, the maps picked let go and the bar with them (user: it stayed after) */}
-					<BookmarkAll rows={rows} name="Picked" what="maps" onDone={() => setPicked([])} />
+					<BookmarkAll rows={rows} name="Picked" what="maps" onDone={letGo(picked)} />
 					{onPicked.length > 0 && (
 						<Button
 							size="xs"

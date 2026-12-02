@@ -13,6 +13,7 @@ import {
 import type { Meta } from "@/domain/app/Meta";
 import type { ItemInfo } from "@/domain/map/ItemInfo";
 import { useAppClient } from "@/hooks/app/UseAppClient";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useBookmarkActions } from "@/hooks/bookmarks/UseBookmarkActions";
 import { useDebugMarks } from "@/hooks/debug/UseDebugMarks";
 import { useGoToMap } from "@/hooks/map/UseGoToMap";
@@ -20,7 +21,7 @@ import { useRoutes } from "@/hooks/map/UseRoutes";
 import { bookmarkOf, newBookmark } from "@/logic/BookmarkOf";
 import type { Point } from "@/logic/Geo";
 import { infoLook } from "@/logic/MapRarity";
-import { useAppStoreCalm } from "@/store/AppStore";
+import { useAppStoreCalm, useEditsRefused } from "@/store/AppStore";
 import { BookmarkMark } from "./BookmarkMark";
 import { PeekCard } from "./MapTooltip";
 import { deleteMapText } from "./SelectionBox";
@@ -50,6 +51,7 @@ export function MapMenu({ x, y, at, hit, meta, debug, onClose }: Props) {
 	const mark = icon ? null : bookmarkOf(hit);
 	const goToMap = useGoToMap();
 	const bookmarks = useBookmarkActions();
+	const viewOnly = useEditsRefused() !== null; // (the timelapse in view: its edits left out)
 
 	const run = (fn: () => Promise<unknown>) => () => {
 		fn().catch((e) => s.showError(e));
@@ -81,36 +83,40 @@ export function MapMenu({ x, y, at, hit, meta, debug, onClose }: Props) {
 					const item = (e.target as HTMLElement).closest("[role=menuitem]");
 					if (!item || item.hasAttribute("aria-haspopup")) return;
 					const on = hit ? hit.title : `the spot (${Math.round(at[0])}, ${Math.round(at[1])})`;
-					app.log([`Right-click menu on ${on}: ${item.textContent?.replace(/^● /, "")}`]).catch(() => {});
+					logOnPage(app, [`Right-click menu on ${on}: ${item.textContent?.replace(/^● /, "")}`]);
 				}}
 			>
 				{peek && <div className="-mx-1 -mt-1 mb-1">{peek}</div>}
+				{/* (while the timelapse is open, no edit: it only shows the atlas, user) */}
 				{mark ? (
-					<>
-						<DropdownMenuItem onSelect={() => s.editBookmark(mark)}>Edit bookmark…</DropdownMenuItem>
-						<DropdownMenuItem
-							variant="destructive"
-							onSelect={() =>
-								bookmarks.remove([mark.id as number], {
-									title: "Remove bookmark",
-									text: `Remove the bookmark "${mark.name}"?`,
-									yes: "Remove",
-								})
-							}
-						>
-							Remove bookmark
-						</DropdownMenuItem>
-					</>
+					!viewOnly && (
+						<>
+							<DropdownMenuItem onSelect={() => s.editBookmark(mark)}>Edit bookmark…</DropdownMenuItem>
+							<DropdownMenuItem
+								variant="destructive"
+								onSelect={() =>
+									bookmarks.remove([mark.id as number], {
+										title: "Remove bookmark",
+										text: `Remove the bookmark "${mark.name}"?`,
+										yes: "Remove",
+									})
+								}
+							>
+								Remove bookmark
+							</DropdownMenuItem>
+						</>
+					)
 				) : icon && hit?.bookmark_of && node !== null ? (
 					<DropdownMenuItem onSelect={() => goToMap(node)}>Go to map #{node}</DropdownMenuItem>
-				) : hit && hit.kind !== "path" ? (
+				) : viewOnly ? null : hit && hit.kind !== "path" ? (
 					<DropdownMenuItem onSelect={() => s.editBookmark(newBookmark(hit, at))}>Bookmark this…</DropdownMenuItem>
 				) : (
 					<DropdownMenuItem onSelect={() => s.editBookmark(newBookmark(null, at))}>Add bookmark here…</DropdownMenuItem>
 				)}
 				<DropdownMenuItem onSelect={() => s.showSources(at)}>Screenshots of this spot</DropdownMenuItem>
-				{/* (not on an icon: its map is where you go and where you are: user) */}
-				{node !== null && !icon && (
+				{/* (not on an icon: its map is where you go and where you are: user; none in the timelapse, as edits:
+				    user, a route or your position there would conflict) */}
+				{node !== null && !icon && !viewOnly && (
 					<>
 						<DropdownMenuSeparator />
 						{routes.player?.node === node ? (
@@ -121,7 +127,7 @@ export function MapMenu({ x, y, at, hit, meta, debug, onClose }: Props) {
 						<DropdownMenuItem onSelect={() => routes.routeTo(node)}>Route here</DropdownMenuItem>
 					</>
 				)}
-				{hit?.kind === "node" && !hit.removed && (
+				{hit?.kind === "node" && !hit.removed && !viewOnly && (
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem variant="destructive" onSelect={deleteMap}>
@@ -130,7 +136,7 @@ export function MapMenu({ x, y, at, hit, meta, debug, onClose }: Props) {
 					</>
 				)}
 				{/* on empty ground or a path only: an icon, a pin or a landmark stand on a map (refused: self review) */}
-				{(!hit || hit.kind === "path") && (
+				{(!hit || hit.kind === "path") && !viewOnly && (
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuSub>
@@ -148,7 +154,7 @@ export function MapMenu({ x, y, at, hit, meta, debug, onClose }: Props) {
 						</DropdownMenuSub>
 					</>
 				)}
-				<MapEditItems hit={hit} at={at} meta={meta} debug={debug} bookmark={false} />
+				{!viewOnly && <MapEditItems hit={hit} at={at} meta={meta} debug={debug} bookmark={false} />}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

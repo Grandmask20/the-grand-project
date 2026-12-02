@@ -131,6 +131,9 @@ TERRAIN_PIXELS = 40_000_000  # stitched map size limit
 
 
 SAME_SPOT = 28.0  # atlas units: a bookmark this close to a thing IS that thing's bookmark
+# screen px: a click picks a shown path this near the mouse (query._pick_path), and the hover finds one as near (the
+# page reads it from the meta: one reach for both, user's rule; the hover looked only 4 px out)
+PICK_PATH_PX = 7.0
 BOOKMARK_GROUP_SETS = ("hidden_groups", "folded_groups")  # per-atlas sets of bookmark groups kept in the settings
 STATE_TRIES = 3  # the page's state is put together again at most this often when another atlas opens meanwhile
 # the decoded screenshots (~6 MB each, up to core.Atlas.IMAGE_CACHE) and what is kept per screenshot (terrain masks,
@@ -333,6 +336,9 @@ MAP_ICON_REACH = 45.0  # an icon whose base is this close to a map deleted by ha
 
 
 # --- replay / timelapse (app.replay and the page's timelapse player), and colouring screenshots by when taken
+# the timelapse only shows the atlas (user: a view only mode): an edit that would change it in view is refused so
+TIMELAPSE_VIEW_ONLY = "the timelapse only shows the atlas: close it to change the atlas"
+TIMELAPSE_HOLD_S = 0.25  # s: a job queued while the timelapse is open looks this often whether it is closed yet
 REPLAY_TYPES = ("by time", "spiral", "distance", "scan lines")  # the order things are revealed in
 # (by placement was dropped: by time covers it, user). Scan lines: columns from the right, each top to bottom.
 REPLAY_REVEALS = ("screenshots", "area")  # spiral / distance / scan lines: whole screenshots, or a smooth sweep
@@ -401,6 +407,7 @@ REPLAY_FOG_RES = 512  # timelapse: the "revealed yet" grid has this many cells o
 
 ICON_DRAW_REV = 7  # bump when icon_picture draws differently: the page's picture URLs carry it (icon_art_version)
 ICON_ART_RECHECK = 2.0  # s: the icon art version (file times) is read again at most this often
+ICON_PICTURES_KEPT = 4000  # icon pictures (type x size x style) kept per art version before the cache starts again
 ICON_CROP_RIM = 13.5  # px: the rim's outer edge from the centre of a taught on-screen icon crop (34 px at 1080p; the
 # detector's rim reaches 12.5, detect ICON_RIM_R): the crop is cut there so it is drawn as big as the game's art
 # the game's atlas icons (references/atlas_icon_content, tools.import_atlas_icons): a picture set in a ring, as the

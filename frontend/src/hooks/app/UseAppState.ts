@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppQueryKeys } from "@/api/AppQueryKeys";
 import { getAtlasGen, setAtlasGen } from "@/api/Http";
+import { KEEP_ASKING } from "@/api/ReactQuery";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppStore } from "@/store/AppStore";
 
@@ -30,7 +31,6 @@ export function useAppState() {
 			}
 			return st;
 		},
-		retry: 8,
-		retryDelay: (n) => Math.min(4000, 500 * 2 ** n),
+		...KEEP_ASKING,
 	});
 }

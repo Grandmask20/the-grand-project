@@ -246,10 +246,10 @@
 .poe-tab + .poe-tab {
 	margin-left: calc(var(--row) * -2);
 }
-.poe-tab:hover:not(:disabled):not([data-on]):not([data-state="active"]) {
+.poe-tab:hover:not(:disabled, [aria-disabled="true"]):not([data-on]):not([data-state="active"]) {
 	filter: brightness(1.15);
 }
-.poe-tab:disabled {
+.poe-tab:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.45;
 	cursor: default;
 }
@@ -298,7 +298,7 @@
 	height: 17px;
 	background: url("../assets/poe/buttonexpandnormal.png") center / contain no-repeat;
 }
-[data-slot="select-trigger"]:hover .poe-drop {
+[data-slot="select-trigger"]:hover:not([aria-disabled="true"]) .poe-drop {
 	background-image: url("../assets/poe/buttonexpandhover.png");
 }
 [data-slot="select-trigger"][data-state="open"] .poe-drop {
@@ -349,8 +349,8 @@ input[type="checkbox"] {
 input[type="checkbox"]:checked {
 	background-image: url("../assets/poe/checkboxsquarechecked.png");
 }
-.poe-check:hover:not(:disabled),
-input[type="checkbox"]:hover:not(:disabled) {
+.poe-check:hover:not(:disabled, [aria-disabled="true"]),
+input[type="checkbox"]:hover:not(:disabled, [aria-disabled="true"]) {
 	filter: brightness(1.2);
 }
 
@@ -415,12 +415,12 @@ input[type="checkbox"]:hover:not(:disabled) {
 	--btn-m: url("../assets/poe/buttongenericnormalmiddle.png");
 	--btn-r: url("../assets/poe/buttongenericnormalright.png");
 }
-.poe-btn:hover:not(:disabled) {
+.poe-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongenerichoverleft.png");
 	--btn-m: url("../assets/poe/buttongenerichovermiddle.png");
 	--btn-r: url("../assets/poe/buttongenerichoverright.png");
 }
-.poe-btn:active:not(:disabled) {
+.poe-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongenericpressedleft.png");
 	--btn-m: url("../assets/poe/buttongenericpressedmiddle.png");
 	--btn-r: url("../assets/poe/buttongenericpressedright.png");
@@ -430,12 +430,12 @@ input[type="checkbox"]:hover:not(:disabled) {
 	--btn-m: url("../assets/poe/buttongreennormalmiddle.png");
 	--btn-r: url("../assets/poe/buttongreennormalright.png");
 }
-.poe-btn.poe-btn-green:hover:not(:disabled) {
+.poe-btn.poe-btn-green:hover:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongreenhoverleft.png");
 	--btn-m: url("../assets/poe/buttongreenhovermiddle.png");
 	--btn-r: url("../assets/poe/buttongreenhoverright.png");
 }
-.poe-btn.poe-btn-green:active:not(:disabled) {
+.poe-btn.poe-btn-green:active:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongreenpressedleft.png");
 	--btn-m: url("../assets/poe/buttongreenpressedmiddle.png");
 	--btn-r: url("../assets/poe/buttongreenpressedright.png");
@@ -445,17 +445,17 @@ input[type="checkbox"]:hover:not(:disabled) {
 	--btn-m: url("../assets/poe/buttonrednormalmiddle.png");
 	--btn-r: url("../assets/poe/buttonrednormalright.png");
 }
-.poe-btn.poe-btn-red:hover:not(:disabled) {
+.poe-btn.poe-btn-red:hover:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttonredhoverleft.png");
 	--btn-m: url("../assets/poe/buttonredhovermiddle.png");
 	--btn-r: url("../assets/poe/buttonredhoverright.png");
 }
-.poe-btn.poe-btn-red:active:not(:disabled) {
+.poe-btn.poe-btn-red:active:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttonredpressedleft.png");
 	--btn-m: url("../assets/poe/buttonredpressedmiddle.png");
 	--btn-r: url("../assets/poe/buttonredpressedright.png");
 }
-.poe-btn:disabled {
+.poe-btn:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.45;
 }
 .poe-btn:focus-visible {
@@ -473,10 +473,10 @@ input[type="checkbox"]:hover:not(:disabled) {
 .poe-icon-btn {
 	--ibtn: url("../assets/poe/fouriconbuttonnormal.png");
 }
-.poe-icon-btn:hover:not(:disabled) {
+.poe-icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonhover.png");
 }
-.poe-icon-btn:active:not(:disabled) {
+.poe-icon-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonpressed.png");
 }
 /* keyboard focus shown (the reskin took the focus ring off icon buttons, ghost ones too: CodeRabbit) */
@@ -484,7 +484,7 @@ input[type="checkbox"]:hover:not(:disabled) {
 	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
-.poe-icon-btn:disabled {
+.poe-icon-btn:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.45;
 }
 /* an icon alone on a long button's colour: the game's square framed button in that colour */
@@ -496,19 +496,19 @@ input[type="checkbox"]:hover:not(:disabled) {
 .poe-btn-green.poe-icon-btn {
 	--ibtn: url("../assets/poe/fouriconbuttongreennormal.png");
 }
-.poe-btn-green.poe-icon-btn:hover:not(:disabled) {
+.poe-btn-green.poe-icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttongreenhover.png");
 }
 .poe-btn-red.poe-icon-btn {
 	--ibtn: url("../assets/poe/fouriconbuttonrednormal.png");
 }
-.poe-btn-red.poe-icon-btn:hover:not(:disabled) {
+.poe-btn-red.poe-icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonredhover.png");
 }
-.poe-btn-green.poe-icon-btn:active:not(:disabled) {
+.poe-btn-green.poe-icon-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttongreenpressed.png");
 }
-.poe-btn-red.poe-icon-btn:active:not(:disabled) {
+.poe-btn-red.poe-icon-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonredpressed.png");
 }
 
@@ -769,7 +769,7 @@ button[data-state="open"] .poe-hamburger {
 	height: 9px;
 	background: url("../assets/poe/droparrow.png") center / contain no-repeat;
 }
-button:hover:not(:disabled) > .poe-droparrow {
+button:hover:not(:disabled, [aria-disabled="true"]) > .poe-droparrow {
 	filter: brightness(1.25);
 }
 /* on/off settings: the game's options menu toggle (user's screenshot), a ring, filled when on */
@@ -785,7 +785,7 @@ button:hover:not(:disabled) > .poe-droparrow {
 .poe-toggle[data-state="checked"] {
 	background-image: url("../assets/poe/toggleon.png");
 }
-.poe-toggle:hover:not(:disabled) {
+.poe-toggle:hover:not(:disabled, [aria-disabled="true"]) {
 	filter: brightness(1.2);
 }
 .poe-toggle:focus-visible {
