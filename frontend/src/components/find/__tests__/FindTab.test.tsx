@@ -50,6 +50,39 @@ describe("FindTab", () => {
 		expect(box).toHaveValue("");
 	});
 
+	it("the search is logged once its box loses the focus, not while typing; the x logs it cleared (user)", async () => {
+		const { user, calls } = renderWithApp(<FindTab />, {
+			"GET /api/types": types,
+			"GET /api/search": found,
+			"POST /api/log": { ok: true },
+		});
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		const box = screen.getByLabelText("Find");
+		await user.type(box, "vaal");
+		await screen.findByText('1 match(es) for "vaal"');
+		expect(said()).toEqual([]); // (typing: nothing yet)
+		await user.click(document.body); // (the box loses the focus)
+		await waitFor(() => expect(said()).toEqual(['Find: searched "vaal"']));
+		await user.click(box);
+		await user.click(document.body); // (focused and left as it was: nothing new)
+		// (the search bar's x: the first; the results' list has one of its own)
+		await user.click(screen.getAllByRole("button", { name: "Clear the search" })[0]);
+		await waitFor(() => expect(said()).toEqual(['Find: searched "vaal"', "Find: search cleared"]));
+	});
+
+	it("Esc in the box says it cleared the search, once, also when typed and cleared before leaving (CodeRabbit)", async () => {
+		const { user, calls } = renderWithApp(<FindTab />, {
+			"GET /api/types": types,
+			"GET /api/search": found,
+			"POST /api/log": { ok: true },
+		});
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		await user.type(screen.getByLabelText("Find"), "vaal");
+		await user.keyboard("{Escape}");
+		await user.click(document.body); // (left after: its blur adds nothing)
+		await waitFor(() => expect(said()).toEqual(["Find: search cleared"]));
+	});
+
 	it("the filters change the settings", async () => {
 		const { user, calls } = renderWithApp(<FindTab />, {
 			"GET /api/types": types,

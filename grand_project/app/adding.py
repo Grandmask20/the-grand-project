@@ -336,7 +336,9 @@ class AddingMixin:
                 raise ValueError("no such waiting screenshot")
             fr = self._pending_watch.pop(index)
             self._taken.add(fr.sha)  # (a job running meanwhile doesn't put it back: CodeRabbit)
+            scope = self.opened.scope  # (its atlas's log: one opened once the lock is let go got it, CodeRabbit)
         self.events.publish("lists", None)
+        self.events.log(f"took waiting screenshot {Path(fr.path).name} to place by hand", scope)  # (user's rule)
         return str(fr.path)
 
     def waiting_list(self) -> list[dict]:

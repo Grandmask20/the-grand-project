@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setAtlasGen } from "@/api/Http";
 import { TopBar } from "@/components/layout/TopBar";
 import { TimelapseTab } from "@/components/replay/TimelapseTab";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { atlases, state } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
 
@@ -68,9 +68,19 @@ describe("TopBar", () => {
 		expect(screen.getByRole("button", { name: "Route" })).toHaveAttribute("aria-pressed", "true");
 		act(() => useAppStore.getState().setReplay({} as never));
 		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
-		expect(screen.getByRole("button", { name: "Route" })).toBeDisabled();
+		// greyed out but still reached by mouse and keyboard, saying why in the app's words: in its tip, and as a note
+		// when used (it was only greyed out, no reason: app check; out of the keyboard's reach: CodeRabbit)
+		const route = screen.getByRole("button", { name: "Route" });
+		expect(route).toHaveAttribute("aria-disabled", "true");
+		expect(route).not.toHaveAttribute("disabled");
+		expect(route).toHaveAttribute("title", TIMELAPSE_OPEN);
+		await user.click(route);
+		expect(useAppStore.getState()).toMatchObject({ mode: { kind: "normal" }, error: TIMELAPSE_OPEN, errorBrief: true });
+		expect(screen.getByRole("button", { name: "Select" })).not.toHaveAttribute("aria-disabled");
 		act(() => useAppStore.getState().setMode({ kind: "route", from: null }));
 		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
+		act(() => useAppStore.getState().setReplay(null));
+		expect(screen.getByRole("button", { name: "Route" })).toHaveAttribute("title", expect.stringMatching(/^Route/));
 	});
 
 	it("quitting asks first", async () => {

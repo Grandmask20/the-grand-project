@@ -216,8 +216,11 @@ class AtlasSession(
             s["style"] = {}
         migrate_settings(s)  # (a tab still on an older page can send a retired setting: self review)
         self.save_settings()
-        # every change you make, in one line of the Log tab (user: "every user made change should be listed")
-        self.events.log(f"Changed: {settings_change_text(changes, hidden_before)}")
+        # every change you make, in one line of the Log tab (user: "every user made change should be listed"); resizing
+        # alone says nothing (user's rule)
+        said = settings_change_text(changes, hidden_before)
+        if said:
+            self.events.log(f"Changed: {said}")
         return before
 
     # ------------------------------------------------------------------ open / new / save / close
@@ -411,11 +414,23 @@ class AtlasSession(
         """
         return (job.gen if isinstance(job, Opened) else job) == self.opened.gen
 
-    def save(self) -> None:
-        """Save the open atlas (if any)."""
-        if self.atlas is not None and self.path is not None:
-            with self._lock:
-                self.atlas.save(self.path)
+    def save(self, said: bool = False) -> None:
+        """Save the open atlas (if any).
+
+        Args:
+            said: Say it in the status bar and the Log tab (Save in the atlas menu), in the same locked step as the
+                save: an atlas opened between them got the line (CodeRabbit). Under the session lock, not the switch
+                lock: a save waits for a job, and quick actions (the page's log lines) mustn't wait with it.
+        """
+        with self._lock:
+            if self.atlas is None or self.path is None:
+                if said:
+                    self.events.set_status("nothing to save")
+                return
+            self.atlas.save(self.path)
+            if said:
+                self.events.set_status(f"saved {self.path}")
+                self.events.log("atlas saved")
 
     def close(self) -> None:
         """Close the open atlas: stop auto-add and Fix seams, save, and clear everything that belonged to it.
@@ -638,8 +653,13 @@ _WORDS = {
     "bookmark_size": "bookmark size",
     "bookmark_at": "bookmarks sit on the",
     "age_tint": "colour by",
-    "side_width": "side panel width",
 }
+# settings the log doesn't name: resizing a part of the page (user's rule: "resizing of elements" isn't logged; the
+# side panel's edge wrote "Changed: side panel width 460", even for a click that changed nothing: app check)
+_UNSAID = {("ui", "side_width")}
+# a setting's value as its control shows it, by (group, key) (the log said "speed 2" where the timelapse says 2x: app
+# check)
+_UNITS = {("replay", "speed"): "{}x", ("replay", "length"): "{} s"}
 
 
 def _say(v) -> str:
@@ -672,7 +692,7 @@ def settings_change_text(changes: dict, hidden_before: set) -> str:
         hidden_before: The hidden types before it (only what changed is named).
 
     Returns:
-        The line.
+        The line; "" when it names nothing (resizing only: no line then).
     """
     parts = []
     for k, v in changes.items():
@@ -690,17 +710,19 @@ def settings_change_text(changes: dict, hidden_before: set) -> str:
             parts.append("styles reset")
         elif isinstance(v, dict):
             for kk, vv in v.items():
+                if (k, kk) in _UNSAID:
+                    continue
                 if kk == "player":  # (I'm here)
                     parts.append(
                         f"your position map #{vv['node']}" if isinstance(vv, dict) else "your position forgotten"
                     )
                     continue
                 share = kk == "path_freq" and isinstance(vv, (int, float)) and not isinstance(vv, bool)
-                val = f"{round(100 * vv)}%" if share else _say(vv)
+                val = f"{round(100 * vv)}%" if share else _UNITS.get((k, kk), "{}").format(_say(vv))
                 parts.append(f"{_WORDS.get(kk, kk.replace('_', ' '))} {val}")
         else:
             parts.append(f"{_WORDS.get(k, k)} {_say(v)}")
-    return ", ".join(parts) or "nothing"
+    return ", ".join(parts)
 
 
 def tile_flags(fl: dict) -> dict:

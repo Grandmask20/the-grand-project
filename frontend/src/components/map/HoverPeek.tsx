@@ -1,5 +1,14 @@
 import type { MapLayerMouseEvent } from "maplibre-gl";
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { LookMark } from "@/components/bookmarks/LookPicker";
 import { useBookmarkMark } from "@/hooks/bookmarks/UseBookmarkMark";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
@@ -47,9 +56,14 @@ export function HoverPeek() {
 	useEffect(() => {
 		if (selected) setHover((h) => (h && `${h.path ? "path" : "node"} ${h.id}` === selected ? null : h));
 	}, [selected]);
-	// the timelapse open: what it has revealed so far only
+	// the timelapse open: what it has revealed so far only, asked at every draw (a seek back under a still mouse kept the
+	// map or path it hid: CodeRabbit), when the mouse moves too
 	const plan = useAppStore((s) => s.replay?.plan ?? null);
 	const pos = useAppStore((s) => (s.replay ? s.replay.pos : null));
+	const shownNow = useCallback(
+		(n: unknown): n is number => typeof n === "number" && (pos === null || mapRevealed(plan, n, pos)),
+		[plan, pos],
+	);
 
 	// a map or a path found under the mouse (or nothing): its tip, unless it is the selected one (user: its box says it)
 	const show = useEffectEvent((hit: Picked | null, x: number, y: number) => {
@@ -63,11 +77,9 @@ export function HoverPeek() {
 	});
 	// flat: the map drawn under the mouse, else a path as near as a click takes one (meta.pick: one reach for both)
 	const flatPick = (x: number, y: number): Picked | null => {
-		const rp = useAppStore.getState().replay;
-		const shown = (id: unknown): id is number => typeof id === "number" && (!rp || mapRevealed(rp.plan, id, rp.pos));
 		const layers = MAP_LAYERS.filter((id) => map.getLayer(id));
 		const onMap = layers.length ? map.queryRenderedFeatures([x, y], { layers }) : [];
-		const id = onMap.map((f) => f.properties?.id).find(shown);
+		const id = onMap.map((f) => f.properties?.id).find(shownNow);
 		if (id !== undefined) return { kind: "node", id };
 		if (!map.getLayer("paths")) return null;
 		const r = meta.pick.path_px;
@@ -77,17 +89,19 @@ export function HoverPeek() {
 		];
 		for (const f of map.queryRenderedFeatures(box, { layers: ["paths"] })) {
 			const ends = typeof f.properties?.id === "number" ? graph?.pathEnds(f.properties.id) : undefined;
-			if (ends && shown(ends[0]) && shown(ends[1])) return { kind: "path", id: f.properties?.id as number };
+			if (ends && shownNow(ends[0]) && shownNow(ends[1])) return { kind: "path", id: f.properties?.id as number };
 		}
 		return null;
 	};
-	// 3D: asked of the view's picture one at a time, the newest spot next; an answer for a spot the mouse has left, or
-	// once it is off the map, shows nothing
-	const queued = useRef<{ x: number; y: number } | null>(null);
+	// 3D: asked of the view's picture one at a time, the newest spot next. Every move and every leave is counted, and a
+	// spot keeps the count of the move that asked for it: its answer shows only if nothing happened after that move (one
+	// answering after the view went flat replaced the newer flat tip; a spot waiting behind another pick took the count
+	// of a later move: CodeRabbit)
+	const queued = useRef<{ x: number; y: number; move: number } | null>(null);
 	const asking = useRef(false);
-	const still = useRef(false);
+	const moves = useRef(0);
 	const pick3d = (x: number, y: number) => {
-		queued.current = { x, y };
+		queued.current = { x, y, move: moves.current };
 		if (asking.current) return;
 		asking.current = true;
 		void (async () => {
@@ -95,7 +109,7 @@ export function HoverPeek() {
 				for (let at = queued.current; at; at = queued.current) {
 					queued.current = null;
 					const hit = await pickDrawn3d(map, at.x, at.y);
-					if (!queued.current && still.current) show(hit, at.x, at.y);
+					if (at.move === moves.current) show(hit, at.x, at.y);
 				}
 			} finally {
 				asking.current = false;
@@ -105,11 +119,11 @@ export function HoverPeek() {
 
 	// what is under the mouse, with the maps as they are when it moves (the listeners stay on through a refetch)
 	const move = useEffectEvent((e: MapLayerMouseEvent) => {
+		moves.current++;
 		// not with a map mode on or a button held; only zoomed in, from where maps take their style (user: far out, the
 		// tips were too much)
 		const near = geo.pxPerUnit(map.getZoom()) >= STYLE_PX;
 		const calm = near && useAppStore.getState().mode.kind === "normal" && !(e.originalEvent?.buttons ?? 0);
-		still.current = calm;
 		if (!calm) show(null, 0, 0);
 		else if (map.getPitch() > 1) pick3d(e.point.x, e.point.y);
 		else show(flatPick(e.point.x, e.point.y), e.point.x, e.point.y);
@@ -120,7 +134,7 @@ export function HoverPeek() {
 		// moved away from the mouse, CodeRabbit; the next move of the mouse finds what is there); a right-click (the
 		// menu shows the tip itself: MapMenu)
 		const out = () => {
-			still.current = false;
+			moves.current++;
 			queued.current = null;
 			setHover(null);
 		};
@@ -136,12 +150,15 @@ export function HoverPeek() {
 		};
 	}, [map]);
 
-	const id = hover && !hover.path ? hover.id : null;
-	const pathEnds = hover?.path ? graph?.pathEnds(hover.id) : undefined;
+	// the target as the timelapse shows it now: hidden by a seek back, no tip or light (a path: both its maps shown);
+	// shown again, back (the mouse hasn't moved)
+	const id = hover && !hover.path && shownNow(hover.id) ? hover.id : null;
+	const ends = hover?.path ? graph?.pathEnds(hover.id) : undefined;
+	const pathEnds = ends && shownNow(ends[0]) && shownNow(ends[1]) ? ends : undefined;
 	// its paths and neighbours as the timelapse shows them so far (they lit paths to maps not revealed yet)
 	const neighbours = useMemo(
-		() => (id !== null && graph ? graph.neighbours(id).filter((n) => pos === null || mapRevealed(plan, n, pos)) : []),
-		[id, graph, plan, pos],
+		() => (id !== null && graph ? graph.neighbours(id).filter(shownNow) : []),
+		[id, graph, shownNow],
 	);
 	const lit = useMemo(() => {
 		if (pathEnds && graph) {

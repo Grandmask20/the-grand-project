@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { AppState } from "@/domain/app/AppState";
 import { useSettings, useUpdateSettings } from "@/hooks/app/UseSettings";
+import { useClearFind } from "@/hooks/find/UseClearFind";
 import { useTypes } from "@/hooks/find/UseTypes";
 import { useAppStore } from "@/store/AppStore";
 import { cn } from "@/utils/Cn";
@@ -26,7 +27,8 @@ export function TypeList({ onList }: { onList: (label: string, icon: string | nu
 	const listed = useAppStore((s) => s.listed);
 	const results = useAppStore((s) => s.results);
 	const title = useAppStore((s) => s.resultsTitle);
-	const clear = useAppStore((s) => s.clearFind);
+	// (its own x and a type folded clear Find the one way, which says so in the Log tab: its x said nothing: app check)
+	const clear = useClearFind();
 	const heat = useAppStore((s) => s.heat);
 	const setHeat = useAppStore((s) => s.setHeat);
 	const hidden = new Set(settings?.hidden_types ?? []);

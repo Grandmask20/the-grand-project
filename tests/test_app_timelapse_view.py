@@ -275,6 +275,17 @@ def test_the_plan_carries_each_maps_step_as_its_tiles_do(viewing):
     assert steps == [round(float(v), 3) for v in s.replay_steps()["node"]]
 
 
+def test_a_timelapse_setting_changed_is_said_in_the_log(viewing):
+    """Its settings wrote no Log tab line (user's rule: every change made through an input), said as every settings
+    change is (settings_change_text)."""
+    s, _kept = viewing
+    s.set_replay_settings({"type": "spiral", "per_step": 2})
+    assert s.events.log_lines[-1].endswith("Timelapse changed: type spiral, per step 2")
+    # its values as its controls show them (the log said "speed 2" where the panel says 2x: app check)
+    s.set_replay_settings({"speed": 2, "length": 30})
+    assert s.events.log_lines[-1].endswith("Timelapse changed: speed 2x, length 30 s")
+
+
 def test_the_page_says_a_refused_edit_in_the_apps_own_words():
     """The page and the app said the same refusal two ways (user's rule: one way): the page's TIMELAPSE_OPEN is the
     app's TIMELAPSE_VIEW_ONLY, word for word."""

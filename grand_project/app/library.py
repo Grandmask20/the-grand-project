@@ -304,11 +304,14 @@ class LibraryMixin:
             json_path: The atlas file.
             name: The new name.
         """
+        renamed = False
         for a in self.known_atlases():
             if same_file(a["json"], json_path) and name.strip():
-                a["name"] = name.strip()
+                a["name"], renamed = name.strip(), True
         self.save_settings()
         self.events.publish("atlases", None)
+        if renamed:  # (a change made through the page: its Log tab line, user's rule)
+            self.events.log(f"saved atlas renamed to {name.strip()!r}")
 
     def show_atlas_folder(self, json_path: str) -> None:
         """Open a known atlas's folder in the system's file browser (Saved atlases, right-click: user).

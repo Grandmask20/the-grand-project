@@ -1,7 +1,7 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boxPlace, deleteMapText, detailsPlace, SelectionBox } from "@/components/map/SelectionBox";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { fakeMap } from "@/test/FakeMap";
 import { nodeInfo } from "@/test/Fixtures";
 import { geo, renderOnMap } from "@/test/RenderOnMap";
@@ -89,6 +89,23 @@ describe("SelectionBox", () => {
 		expect(screen.getByRole("button", { name: /#13/ })).toHaveTextContent(/^#13 · Map$/);
 		// room kept for the longest kind read whole, so opening the list didn't widen the box
 		expect(box.querySelector("[aria-hidden='true'].invisible")).toHaveTextContent("#00000 · Irradiated Map");
+	});
+
+	it("Details writes its Log tab lines; Screenshots opens its dialog, said as every dialog is (user's rule)", async () => {
+		const { user, calls } = renderOnMap(
+			<SelectionBox />,
+			on({ "GET /api/info": map, "POST /api/log": { ok: true } }),
+			fm,
+		);
+		act(() => useAppStore.getState().select(map));
+		await screen.findByRole("dialog");
+		await user.click(screen.getByRole("button", { name: "Details" }));
+		await user.click(screen.getByRole("button", { name: "Details" }));
+		await user.click(screen.getByRole("button", { name: "Screenshots" }));
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		await waitFor(() => expect(said()).toEqual([`Details of ${map.title} shown`, `Details of ${map.title} hidden`]));
+		// (Screenshots opens its dialog, said where every dialog is: pageChanges)
+		expect(useAppStore.getState().sources).toEqual([map.x, map.y]);
 	});
 
 	it("Bookmark, Route here and Screenshots act on it; Delete deletes a plain map after asking (user)", async () => {
@@ -276,11 +293,21 @@ describe("SelectionBox", () => {
 			useAppStore.getState().select(marked);
 		});
 		await screen.findByRole("dialog");
-		expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
 		expect(screen.queryByRole("button", { name: "Edit" })).toBeNull(); // (the gear: what it is, debug marks)
-		expect(screen.getByRole("button", { name: /Edit bookmark/ })).toBeDisabled();
-		expect(screen.getByRole("button", { name: /Delete bookmark/ })).toBeDisabled();
-		expect(screen.getByRole("button", { name: /Hide bookmark/ })).toBeEnabled(); // (only its look)
+		// greyed out, still reached by mouse and keyboard: the reason in the tip, and as a note when used (its tip never
+		// showed on a disabled button; CodeRabbit)
+		// (a route and your position too: user, they'd conflict with the timelapse)
+		for (const name of ["Delete", /Edit bookmark/, /Delete bookmark/, /Route here/, /I'm here/]) {
+			const b = screen.getByRole("button", { name });
+			expect(b).toHaveAttribute("aria-disabled", "true");
+			expect(b).toHaveAttribute("title", TIMELAPSE_OPEN);
+			expect(b).not.toHaveAttribute("disabled");
+		}
+		fireEvent.click(screen.getByRole("button", { name: /Route here/ }));
+		expect(useAppStore.getState().route).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: /Edit bookmark/ }));
+		expect(useAppStore.getState()).toMatchObject({ bookmarkEdit: null, error: TIMELAPSE_OPEN, errorBrief: true });
+		expect(screen.getByRole("button", { name: /Hide bookmark/ })).not.toHaveAttribute("aria-disabled"); // (its look)
 		expect(screen.getByRole("button", { name: /Screenshots/ })).toBeEnabled();
 		act(() => useAppStore.setState({ replay: null }));
 	});

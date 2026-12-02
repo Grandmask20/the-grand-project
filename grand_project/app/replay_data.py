@@ -305,6 +305,10 @@ class ReplayMixin:
         clean = {k: v for k, v in changes.items() if k in REPLAY_DEFAULTS}
         self.settings.setdefault("replay", {}).update(clean)
         self.save_settings()
+        if clean:  # (said as every settings change is, in the Log tab: user's rule; they wrote no line)
+            from .session import settings_change_text  # (session builds on this mixin: imported when used)
+
+            self.events.log(f"Timelapse changed: {settings_change_text({'replay': clean}, set())}")
         if getattr(self, "_replay_on", False) and {"type", "per_step", "reveal"} & set(clean):
             self._replan()
         return self.replay_payload() if getattr(self, "_replay_on", False) else {"settings": self.replay_settings()}

@@ -10,6 +10,7 @@ import selFrame from "@/assets/poe/tourframe.png";
 import type { Bookmark } from "@/domain/bookmarks/Bookmarks";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
+import { logOnPage, useSaidOnBlur } from "@/hooks/app/UsePageLog";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
 import { useMapKeys } from "@/hooks/map/UseMapKeys";
 import { mapAlive } from "@/hooks/map/UseMapLibre";
@@ -75,6 +76,8 @@ export function BookmarkTour() {
 		if (!tour || !n) return;
 		const to = ((i % n) + n) % n;
 		setTour({ ...tour, id: stops[to].id, at: to });
+		// (a move you made, by its arrows or keys, has its Log tab line: user's rule; playing on by itself, none)
+		logOnPage(app, [`Bookmark tour: on to ${stops[to].name}`]);
 	};
 
 	// each stop: the camera there (its flight tagged: the drum and Play follow it alone), the bookmark selected (once a
@@ -241,6 +244,9 @@ function TourPanel(p: {
 	useEffect(() => {
 		if (!typing.current) setText(String(p.secs));
 	}, [p.secs]);
+	// the time said in the Log tab once its box loses the focus, if changed (the one way for typed boxes; it said
+	// nothing: app check)
+	const typed = useSaidOnBlur(p.secs, (v) => `Bookmark tour: ${v} s between maps`);
 	const x = tourClose();
 	return (
 		<div className="poe-panel poe-panel-sm poe-tour-panel" style={TOUR_SEAM_VARS as CSSProperties}>
@@ -304,9 +310,11 @@ function TourPanel(p: {
 							const v = tourSecs(e.target.value);
 							if (v !== null) setSecs(v);
 						}}
+						onFocus={typed.onFocus}
 						onBlur={() => {
 							typing.current = false;
 							setText(String(p.secs));
+							typed.onBlur();
 						}}
 					/>
 					<span className="select-none text-[14px] text-[#8c8574]">s</span>

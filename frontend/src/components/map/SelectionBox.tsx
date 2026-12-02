@@ -23,6 +23,7 @@ import type { ItemInfo } from "@/domain/map/ItemInfo";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
 import { useMeta } from "@/hooks/app/UseMeta";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useBookmarkActions } from "@/hooks/bookmarks/UseBookmarkActions";
 import { useInfo } from "@/hooks/find/UseInfo";
 import { useGoToMap } from "@/hooks/map/UseGoToMap";
@@ -30,7 +31,7 @@ import { useMapView } from "@/hooks/map/UseMapView";
 import { useRoutes } from "@/hooks/map/UseRoutes";
 import { bookmarkOf, newBookmark } from "@/logic/BookmarkOf";
 import { infoLook, type MapLook } from "@/logic/MapRarity";
-import { useAppStore, useEditsRefused } from "@/store/AppStore";
+import { refusedControl, useAppStore, useEditsRefused } from "@/store/AppStore";
 import { BookmarkMark } from "./BookmarkMark";
 import { MapEditItems } from "./MapMenu";
 import {
@@ -310,7 +311,8 @@ function Contents({
 	// the timelapse in view: no edit (it only shows the atlas, user); hiding or showing a bookmark only changes its look
 	const refused = useEditsRefused();
 	const viewOnly = refused !== null;
-	const noEdit = refused ? { disabled: true, title: refused } : {};
+	// (a refused edit stays reachable, says why: refusedControl, spread after a button's own onClick)
+	const noEdit = refusedControl(refused);
 	// another map named here: the map goes there and it is selected
 	const goToMap = useGoToMap();
 	const node = info.kind === "node" ? info.id : (info.node ?? null);
@@ -393,9 +395,10 @@ function Contents({
 		<button
 			type="button"
 			aria-label="Delete"
-			disabled={!deletes.length}
-			title={refused ?? (deletes.length ? deletes.map((d) => d.label).join(" / ") : "Nothing here to delete")}
+			disabled={!deletes.length && !refused}
+			title={deletes.length ? deletes.map((d) => d.label).join(" / ") : "Nothing here to delete"}
 			onClick={deletes.length === 1 ? deletes[0].run : undefined}
+			{...noEdit}
 			className={`${SQUARE} poe-btn-red`}
 		>
 			<Trash2Icon className="size-4 text-red-300" aria-hidden />
@@ -411,7 +414,11 @@ function Contents({
 			aria-label="Details"
 			aria-expanded={details}
 			title={details ? "Hide the details" : "Details: the maps it connects to, how it was found"}
-			onClick={() => setDetails(!details)}
+			onClick={() => {
+				setDetails(!details);
+				// (a panel shown or hidden by a click: its Log tab line, user's rule)
+				logOnPage(app, [`Details of ${info.title} ${details ? "hidden" : "shown"}`]);
+			}}
 			className={SQUARE}
 		>
 			<EllipsisIcon className="size-4" aria-hidden />
@@ -446,7 +453,11 @@ function Contents({
 			deleteButton
 		);
 	const screenshots = (
-		<Button size="xs" onClick={() => showSources([info.x, info.y])}>
+		<Button
+			size="xs"
+			// (its dialog says it opened, and closed: the one place every dialog is said, pageChanges)
+			onClick={() => showSources([info.x, info.y])}
+		>
 			<ImagesIcon className="text-blue-400" aria-hidden />
 			Screenshots
 		</Button>
@@ -512,7 +523,7 @@ function Contents({
 							Go to map
 						</Button>
 					) : (
-						<Button size="xs" {...noEdit} onClick={() => editBookmark(newBookmark(info, [info.x, info.y]))}>
+						<Button size="xs" onClick={() => editBookmark(newBookmark(info, [info.x, info.y]))} {...noEdit}>
 							<BookmarkIcon className="text-green-400" aria-hidden />
 							Bookmark
 						</Button>
@@ -544,7 +555,7 @@ function Contents({
 				</div>
 				<Separator rarity="normal" />
 				<div className="mt-1 grid grid-cols-2 gap-1.5">
-					<Button size="xs" {...noEdit} onClick={() => editBookmark(mark)}>
+					<Button size="xs" onClick={() => editBookmark(mark)} {...noEdit}>
 						<BookmarkIcon className="text-green-400" aria-hidden />
 						Edit bookmark
 					</Button>
@@ -610,28 +621,35 @@ function Contents({
 			</div>
 			{/* two equal columns: the gap between them is the box's middle (user) */}
 			<div className="mt-2 grid grid-cols-2 gap-1.5">
-				<Button size="xs" {...noEdit} onClick={() => editBookmark(mark ?? newBookmark(info, [info.x, info.y]))}>
+				<Button size="xs" onClick={() => editBookmark(mark ?? newBookmark(info, [info.x, info.y]))} {...noEdit}>
 					<BookmarkIcon className="text-green-400" aria-hidden />
 					{mark ? "Edit bookmark" : "Bookmark"}
 				</Button>
 				{screenshots}
+				{/* (a route and your position refused in the timelapse, as edits are: user, they'd conflict) */}
 				<Button
 					size="xs"
 					disabled={node === null}
 					title={node === null ? undefined : `The fewest maps from where you are to map #${node}`}
 					onClick={() => node !== null && routes.routeTo(node)}
+					{...noEdit}
 				>
 					<RouteIcon className="text-sky-300" aria-hidden />
 					Route here
 				</Button>
 				{/* on your own position it takes it back (an "I'm here" by mistake stayed: user) */}
 				{node !== null && routes.player?.node === node ? (
-					<Button size="xs" onClick={routes.clearPlayer}>
+					<Button size="xs" onClick={routes.clearPlayer} {...noEdit}>
 						<MapPinIcon className="text-gold" aria-hidden />
 						I'm not here
 					</Button>
 				) : (
-					<Button size="xs" disabled={node === null} onClick={() => node !== null && routes.setPlayer(node)}>
+					<Button
+						size="xs"
+						disabled={node === null}
+						onClick={() => node !== null && routes.setPlayer(node)}
+						{...noEdit}
+					>
 						<MapPinIcon className="text-gold" aria-hidden />
 						I'm here
 					</Button>
@@ -642,7 +660,6 @@ function Contents({
 						<Button
 							size="xs"
 							variant="destructive"
-							{...noEdit}
 							onClick={() =>
 								bookmarks.remove([mark.id as number], {
 									title: "Delete bookmark",
@@ -650,6 +667,7 @@ function Contents({
 									yes: "Delete",
 								})
 							}
+							{...noEdit}
 						>
 							<BookmarkXIcon aria-hidden />
 							Delete bookmark

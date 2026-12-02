@@ -111,13 +111,16 @@ describe("BookmarkTour", () => {
 	});
 
 	it("← → step it, Esc or its x ends it", async () => {
-		const { user } = renderWithApp(<BookmarkTour />, app);
+		const { user, calls } = renderWithApp(<BookmarkTour />, { ...app, "POST /api/log": { ok: true } });
 		start();
 		const bar = await screen.findByRole("toolbar", { name: "Bookmark tour" });
 		key("ArrowRight");
 		expect(bar).toHaveTextContent("stop 2 of 3");
 		key("ArrowLeft");
 		expect(bar).toHaveTextContent("stop 1 of 3");
+		// each move you made has its Log tab line (user's rule; playing on by itself: none)
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		await waitFor(() => expect(said()).toEqual(["Bookmark tour: on to second", "Bookmark tour: on to first"]));
 		key("Escape");
 		expect(useAppStore.getState().tour).toBeNull();
 		start();
@@ -168,6 +171,28 @@ describe("BookmarkTour", () => {
 		// typing in it doesn't step the tour
 		fireEvent.keyDown(box, { key: "ArrowRight" });
 		expect(useAppStore.getState().tour?.at).toBe(0);
+	});
+
+	it("the time between maps is said in the Log tab once its box loses the focus, if changed (app check)", async () => {
+		const { calls } = renderWithApp(<BookmarkTour />, { ...app, "POST /api/log": { ok: true } });
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		start();
+		await screen.findByRole("toolbar", { name: "Bookmark tour" });
+		const box = screen.getByLabelText("Between maps");
+		fireEvent.focus(box);
+		fireEvent.change(box, { target: { value: "5" } });
+		fireEvent.change(box, { target: { value: "50" } }); // (typing: nothing said yet)
+		expect(said()).toEqual([]);
+		fireEvent.blur(box);
+		await waitFor(() => expect(said()).toEqual(["Bookmark tour: 50 s between maps"]));
+		fireEvent.focus(box);
+		fireEvent.blur(box); // (focused and left as it was: nothing new, or it would come between the two)
+		fireEvent.focus(box);
+		fireEvent.change(box, { target: { value: "60" } });
+		fireEvent.blur(box);
+		await waitFor(() =>
+			expect(said()).toEqual(["Bookmark tour: 50 s between maps", "Bookmark tour: 60 s between maps"]),
+		);
 	});
 
 	// far apart on the test map (10 atlas units are 11 px on its screen: under TOUR_PAN_DONE_PX)

@@ -6,8 +6,10 @@ import { sameAtlas } from "@/api/Http";
 import type { ItemInfo } from "@/domain/map/ItemInfo";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { usePlayer, useSettings, useUpdateSettings } from "@/hooks/app/UseSettings";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
+import { useClearFind } from "@/hooks/find/UseClearFind";
 import { useAdjustRoute } from "@/hooks/map/UseAdjustRoute";
 import { useLoadRouteGraph, useRouteGraph } from "@/hooks/map/UseGraph";
 import { useMapKeys } from "@/hooks/map/UseMapKeys";
@@ -19,7 +21,7 @@ import type { Point } from "@/logic/Geo";
 import { modeCursor } from "@/logic/ModeHint";
 import { wasDrag } from "@/logic/map/PanGuard";
 import { pickDrawn3d } from "@/logic/map/PickDrawn";
-import { type MapMode, useAppStore } from "@/store/AppStore";
+import { hiddenInTimelapse, type MapMode, useAppStore } from "@/store/AppStore";
 import { BiomeMenu } from "./BiomeMenu";
 import { LassoDraw } from "./draw/LassoDraw";
 import { MapMenu } from "./MapMenu";
@@ -42,6 +44,7 @@ export function MapInteraction() {
 	const map = useMapLibre();
 	const { geo, meta } = useMapView();
 	const app = useAppClient();
+	const clearFind = useClearFind();
 	const queryClient = useQueryClient();
 	const mode = useAppStore((s) => s.mode);
 	const setMode = useAppStore((s) => s.setMode);
@@ -227,8 +230,8 @@ export function MapInteraction() {
 		if (mode.kind !== "ghost") drag.current = null;
 	}, [mode, routeMenu, setRouteDraft]);
 
-	// the timelapse opened: Route's menu goes (no route is made in it)
-	const replaying = useAppStore((s) => s.replay !== null);
+	// the timelapse opened: Route's menu goes (no route is made in it, and the route picked hides: the one check)
+	const replaying = useAppStore(hiddenInTimelapse);
 	useEffect(() => {
 		if (replaying) setRouteMenu(null);
 	}, [replaying]);
@@ -354,7 +357,7 @@ export function MapInteraction() {
 			// rings (as the search box's x) and box select's picks; before, the selection went first, Find on a second
 			const s = useAppStore.getState();
 			s.select(null);
-			s.clearFind();
+			clearFind(); // (Find cleared the one way: a search cleared says so)
 			s.setBoxPicked([]);
 			return true;
 		}
@@ -445,7 +448,7 @@ export function MapInteraction() {
 		const l = lasso;
 		setLasso(null);
 		setMode({ kind: "normal" });
-		if (l && biome === null) app.log(["Biome select: cancelled, nothing changed"]).catch(() => {});
+		if (l && biome === null) logOnPage(app, ["Biome select: cancelled, nothing changed"]);
 		if (!l || biome === null) return;
 		try {
 			await app.setBiome(l.polygon, biome);

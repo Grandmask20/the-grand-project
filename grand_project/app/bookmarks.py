@@ -22,14 +22,10 @@ import math
 import re
 import time
 
-from grand_project import logs as atlas_log
-
 from .atlaslock import atlas_edit
 from .constants import BOOKMARK_GROUP_SETS, CATEGORIES, LOOK_ICON_MAX, ROUTE_LEGS_MAX, ROUTE_POINTS_MAX, SAME_SPOT
 from .events import StaleAtlas
 from .icons import icon_label, icon_name
-
-LOG = atlas_log.get("app")
 
 
 def bm_group(b: dict) -> str:
@@ -411,6 +407,7 @@ class BookmarksMixin:
         if not name.strip():
             raise ValueError("a bookmark needs a name")
         look = clean_look(colour, icon, True)  # (checked before anything changes)
+        old = b["name"]
         b.update(name=name.strip(), group=group.strip() or "Other", note=note)
         b.pop("category", None)
         for k, v in (("colour", colour), ("icon", icon)):
@@ -425,6 +422,9 @@ class BookmarksMixin:
             if not plain:
                 b.pop("plain")
         self._bookmarks_changed()
+        # (every change made through the page gets a Log tab line: user's rule; editing, moving, deleting and hiding
+        # wrote none)
+        self.events.log(f"bookmark {old!r} edited" + (f", now {b['name']!r}" if b["name"] != old else ""))
 
     @atlas_edit
     def set_bookmark_route(self, i: int, route: dict, gen: int | None = None) -> None:
@@ -472,7 +472,7 @@ class BookmarksMixin:
         with self._lock:
             self.atlas.bookmarks[:] = [b for u, b in self.bookmarks_by_id() if u not in gone]
         if names:
-            LOG.info(f"deleted bookmark(s): {names}")
+            self.events.log(f"deleted bookmark(s): {', '.join(repr(n) for n in names)}")
             self._bookmarks_changed()
         return names
 
@@ -484,9 +484,11 @@ class BookmarksMixin:
             ids: Their ids.
             group: The group.
         """
+        to = group.strip() or "Other"
         for i in ids:
-            self._bookmark(i)["group"] = group.strip() or "Other"
+            self._bookmark(i)["group"] = to
         self._bookmarks_changed()
+        self.events.log(f"moved {len(ids)} bookmark(s) to group {to!r}")
 
     @atlas_edit
     def new_group(self, name: str) -> None:
@@ -638,3 +640,4 @@ class BookmarksMixin:
         else:
             b["hidden"] = not b.get("hidden")
         self._bookmarks_changed()
+        self.events.log(f"bookmark {b['name']!r} {'hidden' if b.get('hidden') else 'shown'} on the map")

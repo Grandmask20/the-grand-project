@@ -44,7 +44,7 @@ export function createAppClient(http: Http) {
 		answer: (id: number, yes: boolean, picked?: string[]) =>
 			http.send<Ok>("POST", `/api/questions/${id}`, picked ? { yes, picked } : { yes }),
 		quit: () => http.send<Ok>("POST", "/api/quit"),
-		log: (lines: string[]) => http.send<Ok>("POST", "/api/log", { lines }),
+		log: (lines: string[], opts?: { keepalive?: boolean }) => http.send<Ok>("POST", "/api/log", { lines }, opts),
 		eventsUrl: () => http.url("/api/events"),
 
 		// atlases

@@ -212,6 +212,28 @@ def test_a_saved_routes_maps_change_with_a_branch(opened):
 LOGGED = "Route route1 changed: map #1 to map #2, 2 maps, 1 branch"
 
 
+def logged(s, text: str) -> bool:
+    """Whether one of the last Log tab lines says `text`."""
+    return any(line.endswith(text) for line in list(s.events.log_lines)[-3:])
+
+
+def test_every_bookmark_change_made_through_the_page_writes_a_log_line(opened):
+    """Editing, moving, hiding and deleting a bookmark wrote no Log tab line (user's rule: any change made through an
+    input is logged)."""
+    s, _path, pts = opened
+    i = s.add_bookmark(pts[1][0], pts[1][1], "boss", "G")
+    s.edit_bookmark(i, "big boss", "G", "")
+    assert logged(s, "bookmark 'boss' edited, now 'big boss'")
+    s.move_bookmarks([i], "H")
+    assert logged(s, "moved 1 bookmark(s) to group 'H'")
+    s.toggle_bookmark(i)
+    assert logged(s, "bookmark 'big boss' hidden on the map")
+    s.toggle_bookmark(i)
+    assert logged(s, "bookmark 'big boss' shown on the map")
+    s.delete_bookmarks([i])
+    assert logged(s, "deleted bookmark(s): 'big boss'")
+
+
 def test_folded_groups_are_kept_per_atlas_and_follow_a_rename(opened):
     # (user: Fold all was forgotten after a reload)
     s, path, pts = opened

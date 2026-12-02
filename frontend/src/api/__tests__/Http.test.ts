@@ -23,6 +23,14 @@ describe("createHttp", () => {
 		expect(init.body).toBe('{"a":1}');
 	});
 
+	it("a change can be kept alive past the page (a line said as the page is left); others aren't", async () => {
+		const fetcher = vi.fn().mockImplementation(async () => reply(200, null)); // (a reply each: a body reads once)
+		const http = createHttp("", fetcher);
+		await http.send("POST", "/api/log", { lines: ["x"] }, { keepalive: true });
+		await http.send("POST", "/api/log", { lines: ["y"] });
+		expect(fetcher.mock.calls.map(([, init]) => init.keepalive)).toEqual([true, undefined]);
+	});
+
 	it("turns the app's errors into ApiError", async () => {
 		const http = createHttp("", vi.fn().mockResolvedValue(reply(409, { error: "already a bookmark" })));
 		await expect(http.send("POST", "/api/bookmarks", {})).rejects.toEqual(new ApiError("already a bookmark", 409));

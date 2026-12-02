@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useAppState } from "@/hooks/app/UseAppState";
 import { useAtlasActions } from "@/hooks/atlas/UseAtlasActions";
-import { type MapMode, useAppStore } from "@/store/AppStore";
+import { type MapMode, refusedControl, useAppStore, useEditsRefused } from "@/store/AppStore";
 
 type Tool = { kind: MapMode["kind"]; label: string; title: string; Icon: LucideIcon; start: () => void };
 
@@ -23,7 +23,9 @@ export function MapTools() {
 	const state = useAppState().data;
 	const mode = useAppStore((s) => s.mode);
 	const setMode = useAppStore((s) => s.setMode);
-	const replay = useAppStore((s) => !!s.replay);
+	// the timelapse in view: the page's one check (it read the replay itself); a refused tool says why, in its tip and
+	// when used (refusedControl: it was only greyed out, with no reason: app check)
+	const refused = useEditsRefused();
 	const actions = useAtlasActions();
 	const open = !!state?.atlas;
 	const end = () => setMode({ kind: "normal" });
@@ -89,8 +91,9 @@ export function MapTools() {
 						title={t.title}
 						aria-pressed={on}
 						data-on={on || undefined}
-						disabled={t.kind !== "normal" && (!open || replay)}
+						disabled={t.kind !== "normal" && !open}
 						onClick={on && t.kind !== "normal" ? end : t.start}
+						{...(t.kind !== "normal" ? refusedControl(refused) : {})}
 						className="poe-tab"
 					>
 						<t.Icon className="size-4" aria-hidden />

@@ -355,10 +355,13 @@ def test_debug_marks(session, tmp_path):
     assert (a["id"], b["id"]) == (1, 2) and (a["x"], a["y"]) == (round(pts[3][0], 1), round(pts[3][1], 1))
     session.delete_debug_mark(1)
     assert [m["id"] for m in session.debug_marks()] == [2]
+    assert session.events.log_lines[-1].endswith("debug mark D1 deleted")  # (each in the Log tab: user's rule)
     assert session.add_debug_mark("missing map", "other", "", x=5, y=5)["id"] == 3  # never reused
+    assert session.events.log_lines[-1].endswith("debug mark D3 added: missing map (other)")
     backup = session.clear_debug_marks()
     assert backup and not session.debug_marks()
     assert len(json.loads((core.atlas_files(path) / backup).read_text())) == 2
+    assert session.events.log_lines[-1].endswith(f"debug marks cleared ({backup} keeps a copy)")
 
 
 def test_saved_atlases_and_folders(session, tmp_path):
@@ -438,6 +441,21 @@ def test_your_position_reads_in_words_in_the_log():
 
     assert settings_change_text({"ui": {"player": {"x": 1, "y": 2, "node": 12}}}, set()) == "your position map #12"
     assert settings_change_text({"ui": {"player": None}}, set()) == "your position forgotten"
+
+
+def test_resizing_the_side_panel_writes_no_log_line(session):
+    """User's rule: resizing a part of the page isn't logged (the side panel's edge wrote "Changed: side panel width
+    460", even for a click that changed nothing: app check); the rest of a change still is."""
+    from grand_project.app.session import settings_change_text
+
+    assert settings_change_text({"ui": {"side_width": 460}}, set()) == ""
+    assert settings_change_text({"ui": {"side_width": 460, "side": "left"}}, set()) == "side left"
+    n = len(session.events.log_lines)
+    session.set_ui_settings({"ui": {"side_width": 460}})
+    assert len(session.events.log_lines) == n
+    assert session.settings["ui"]["side_width"] == 460  # (kept all the same)
+    session.set_ui_settings({"ui": {"side": "left"}})
+    assert list(session.events.log_lines)[-1].endswith("Changed: side left")
 
 
 def test_doubtful_saved_on_goes_off_now_that_it_has_no_button():

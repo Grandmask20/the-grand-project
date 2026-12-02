@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { StaleError } from "@/api/Http";
 import { TOUR_SECS } from "@/logic/TourLook";
-import { useAppStore } from "@/store/AppStore";
+import { editsRefused, refusedControl, TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { resetStore } from "@/test/RenderWithApp";
 
 describe("useAppStore", () => {
@@ -129,6 +129,16 @@ describe("useAppStore", () => {
 		expect(useAppStore.getState().mode).toEqual({ kind: "route-edit", id: 5 });
 		s.setRoute({ path: [3, 4], message: "", at: 0, saved: 6 });
 		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
+	});
+
+	it("a refused edit control: none while edits run; else reached, its tip the reason, used it says it (one way)", () => {
+		expect(refusedControl(editsRefused(useAppStore.getState()))).toEqual({});
+		useAppStore.setState({ replay: {} as never });
+		const props = refusedControl(editsRefused(useAppStore.getState()));
+		expect(props).toMatchObject({ "aria-disabled": true, title: TIMELAPSE_OPEN });
+		props.onClick?.();
+		expect(useAppStore.getState()).toMatchObject({ error: TIMELAPSE_OPEN, errorBrief: true });
+		useAppStore.setState({ replay: null, error: null });
 	});
 
 	it("patches the replay only while one is open", () => {

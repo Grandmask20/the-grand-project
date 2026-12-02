@@ -188,4 +188,69 @@ describe("HoverPeek", () => {
 		await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Paths: 2"));
 		act(() => useAppStore.setState({ replay: null }));
 	});
+
+	it("a seek back that hides the map or path under a still mouse takes its tip and light away (CodeRabbit)", async () => {
+		const { fm } = setup();
+		fm.map.addLayer({ id: "paths", type: "line", source: "atlas" });
+		await new Promise((r) => setTimeout(r, 50));
+		const replay = { plan: { node_step: [0, 1, 1, 9, 0] } as never, pos: 3, playing: false, recording: false };
+		act(() => useAppStore.setState({ replay }));
+		over(fm, 2);
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Map #2");
+		act(() => useAppStore.setState({ replay: { ...replay, pos: 0.5 } })); // (back before map 2 came in)
+		expect(screen.queryByRole("tooltip")).toBeNull();
+		expect(features(fm, "hover-peek")).toEqual([]);
+		act(() => useAppStore.setState({ replay })); // (on again: the mouse is still on it)
+		expect(screen.getByRole("tooltip")).toHaveTextContent("Map #2");
+		// a path: both its maps (2 and 3) shown at step 10, map 3 not at step 3
+		act(() => useAppStore.setState({ replay: { ...replay, pos: 10 } }));
+		vi.mocked(fm.map.queryRenderedFeatures).mockImplementation(((_p: unknown, o?: { layers?: string[] }) =>
+			o?.layers?.includes("paths") ? [{ properties: { id: 8 } }] : []) as never);
+		act(() => fm.fire("mousemove", { point: { x: 100, y: 50 }, originalEvent: { buttons: 0 } }));
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Path");
+		act(() => useAppStore.setState({ replay }));
+		expect(screen.queryByRole("tooltip")).toBeNull();
+		act(() => useAppStore.setState({ replay: null }));
+	});
+
+	it("a 3D answer coming after the view went flat and the mouse moved doesn't replace the newer tip (CodeRabbit)", async () => {
+		const { fm } = setup();
+		let answer: (code: number) => void = () => {};
+		fm.map.addLayer({
+			id: "models-3d-gl",
+			type: "custom",
+			pickAt: () => new Promise<number>((r) => (answer = r)),
+		} as never);
+		await new Promise((r) => setTimeout(r, 50));
+		act(() => fm.map.jumpTo({ pitch: 50 }));
+		act(() => fm.fire("mousemove", { point: { x: 100, y: 50 }, originalEvent: { buttons: 0 } })); // (asked, slow)
+		act(() => fm.map.jumpTo({ pitch: 0 })); // (flat again)
+		over(fm, 1);
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Map #1");
+		await act(async () => answer(3)); // (map 2's pillar: the old spot's answer)
+		expect(screen.getByRole("tooltip")).toHaveTextContent("Map #1");
+	});
+
+	it("a 3D spot waiting behind another pick keeps the count of the move that asked: a later flat tip stays (CodeRabbit)", async () => {
+		const { fm } = setup();
+		const answers: ((code: number) => void)[] = [];
+		fm.map.addLayer({
+			id: "models-3d-gl",
+			type: "custom",
+			pickAt: () => new Promise<number>((r) => answers.push(r)),
+		} as never);
+		await new Promise((r) => setTimeout(r, 50));
+		act(() => fm.map.jumpTo({ pitch: 50 }));
+		const move3d = (x: number) =>
+			act(() => fm.fire("mousemove", { point: { x, y: 50 }, originalEvent: { buttons: 0 } }));
+		move3d(100); // (asked)
+		move3d(110); // (waits behind it)
+		act(() => fm.map.jumpTo({ pitch: 0 })); // (flat again)
+		over(fm, 1);
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Map #1");
+		await act(async () => answers[0](3)); // (the first spot's answer: older than the flat move)
+		await waitFor(() => expect(answers).toHaveLength(2)); // (the waiting spot asked in its turn)
+		await act(async () => answers[1](4)); // (map 3: also from before the flat move)
+		expect(screen.getByRole("tooltip")).toHaveTextContent("Map #1");
+	});
 });
