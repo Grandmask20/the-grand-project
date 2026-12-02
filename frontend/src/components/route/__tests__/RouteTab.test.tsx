@@ -83,6 +83,9 @@ describe("RouteTab", () => {
 		const steps = screen.getAllByRole("listitem").map((li) => li.textContent);
 		expect(steps[0]).toContain("map #12 · start");
 		expect(steps[1]).toContain("next");
+		// the next map wears the runner's dot: on the map it walks there (RouteLayers), on the steps only the next has it
+		expect(screen.getAllByTestId("next-runner")).toHaveLength(1);
+		expect(screen.getAllByRole("listitem")[1]).toContainElement(screen.getByTestId("next-runner"));
 		await user.click(screen.getByRole("button", { name: /map #13/ }));
 		expect(useAppStore.getState().fly).toMatchObject({ x: 500, y: 200 });
 		// (a map of the route flown to is said, as Go there is: app check)

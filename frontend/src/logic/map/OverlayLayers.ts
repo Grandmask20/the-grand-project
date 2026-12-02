@@ -75,11 +75,34 @@ function routeMaps(id: string, from: From, geo: Geo, layout?: Record<string, unk
 	} as Spec;
 }
 
-/** The route: a green line edged in black (`route`) and its maps ringed (`route-nodes`). */
-export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec; here: Spec } {
+/** The route: the way ahead a green line edged in black (`route`) with dark dashes marching along it toward where it
+ * goes (`route-dash`, RouteLayers animates them), the part run greyed (`route-run`, on a route tracked), its maps
+ * ringed (`route-nodes`), the next map ringed as the runner (`route-next`: the Route page's "next" wears the same dot),
+ * and the runner walking to it (`route-runner`). */
+export function routeLayers(
+	geo: Geo,
+	on: boolean,
+): { run: Spec; line: Spec[]; nodes: Spec; here: Spec; next: Spec; runner: Spec } {
 	const shown = { visibility: visibility(on) };
+	const layout = { ...shown, ...ROUND };
 	return {
-		line: routeLine("route", { source: "route" }, { ...shown, ...ROUND }),
+		run: {
+			id: "route-run",
+			type: "line",
+			source: "route-run",
+			layout,
+			paint: { "line-color": "#8a8a8a", "line-width": 4, "line-opacity": 0.6 },
+		},
+		line: [
+			...routeLine("route", { source: "route" }, layout),
+			{
+				id: "route-dash",
+				type: "line",
+				source: "route",
+				layout: shown,
+				paint: { "line-color": "#0b3d0b", "line-width": 2.5, "line-dasharray": [0, 4, 3] },
+			},
+		],
 		nodes: routeMaps("route-nodes", { source: "route-nodes" }, geo, shown),
 		// the map you are on, on a route tracked: filled, so it stands out from the rings still to run
 		here: {
@@ -93,6 +116,32 @@ export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec;
 				"circle-opacity": 0.55,
 				"circle-stroke-color": "#000000",
 				"circle-stroke-width": 2,
+			},
+		},
+		// the next map (on a route tracked): ringed white and dark green, as the runner walking to it
+		next: {
+			id: "route-next",
+			type: "circle",
+			source: "route-next",
+			layout: { visibility: visibility(on) },
+			paint: {
+				"circle-radius": ringRadius(geo, 1),
+				"circle-opacity": 0,
+				"circle-stroke-color": "#ffffff",
+				"circle-stroke-width": 3,
+			},
+		},
+		// the runner: a white dot walking the route (to the next map, on a route tracked)
+		runner: {
+			id: "route-runner",
+			type: "circle",
+			source: "route-runner",
+			layout: { visibility: visibility(on) },
+			paint: {
+				"circle-radius": 6,
+				"circle-color": "#ffffff",
+				"circle-stroke-color": "#0b3d0b",
+				"circle-stroke-width": 2.5,
 			},
 		},
 	};
@@ -246,14 +295,22 @@ export const ROUTE_BRANCH = "#4dff6a"; // green, as in the user's sketch (a ligh
 /** The saved route lit up (clicked in Bookmarks, or its maps being changed): the route planner's look, whatever the
  * switches and its eye say. */
 export function litRouteLayers(geo: Geo): Spec[] {
-	// the route planner's look (routeLayers), branches in their own green
+	// the route planner's look (routeLayers), its dashes marching (UseRouteRun), branches in their own green
+	const lines: FilterSpecification = ["==", ["geometry-type"], "LineString"];
 	return [
-		...routeLine("route-lit", { source: "route-lit", filter: ["==", ["geometry-type"], "LineString"] }, ROUND, [
+		...routeLine("route-lit", { source: "route-lit", filter: lines }, ROUND, [
 			"case",
 			["get", "branch"],
 			ROUTE_BRANCH,
 			ROUTE_GREEN,
 		]),
+		{
+			id: "route-lit-dash",
+			type: "line",
+			source: "route-lit",
+			filter: lines,
+			paint: { "line-color": "#0b3d0b", "line-width": 2.5, "line-dasharray": [0, 4, 3] },
+		},
 		routeMaps("route-lit-maps", { source: "route-lit", filter: ["==", ["geometry-type"], "Point"] }, geo),
 	];
 }

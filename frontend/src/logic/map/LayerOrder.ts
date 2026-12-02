@@ -19,8 +19,10 @@ export const LAYER_ORDER = [
 	"hover-lines", // hover peek: the hovered map's paths, under the maps
 	"removed",
 	"saved-routes", // routes saved with the bookmarks: under the one tracked
+	"route-run", // the part of a route tracked already run, greyed: under the way ahead
 	"route-casing",
 	"route",
+	"route-dash", // the route's dashes marching along it
 	"icons",
 	"maps",
 	"maps-square",
@@ -34,6 +36,8 @@ export const LAYER_ORDER = [
 	"box-picked", // the maps a shift-drag box picked: their ring
 	"route-nodes",
 	"route-here", // the map you are on, on a route tracked
+	"route-next", // the next map, ringed as the runner walking to it
+	"route-runner", // the dot walking the route
 	"fog-picture", // the timelapse's fog: over the map's own layers, so it hides what isn't revealed yet
 	"outline", // the screenshots coming in, over the fog
 	"ground-fade-gl", // the 3D view: the ground fading out far off, over the flat layers and under the 3D ones
@@ -47,6 +51,7 @@ export const LAYER_ORDER = [
 	"marks-point",
 	"route-lit-casing", // a saved route clicked in Bookmarks (or adjusted): the route planner's look, lit up
 	"route-lit",
+	"route-lit-dash", // its dashes marching, as the route's
 	"route-lit-maps",
 	"selected-path",
 	"ghost-picture", // the screenshot placed by hand and a question's: under the selection ring

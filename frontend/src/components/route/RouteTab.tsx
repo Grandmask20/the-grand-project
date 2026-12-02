@@ -161,7 +161,17 @@ export function RouteTab() {
 											map #{id}
 											{k === 0 && <span className="text-muted-foreground"> · start</span>}
 										</span>
-										{isNext && <span className="rounded bg-muted px-1.5 text-xs font-semibold text-gold">next</span>}
+										{/* the runner's dot: on the map it walks to this map, ringed the same */}
+										{isNext && (
+											<span className="flex items-center gap-1 rounded bg-muted px-1.5 text-xs font-semibold text-gold">
+												<span
+													aria-hidden
+													data-testid="next-runner"
+													className="size-2 rounded-full border-2 border-[#0b3d0b] bg-white motion-safe:animate-pulse"
+												/>
+												next
+											</span>
+										)}
 										{what && <span className="max-w-32 truncate text-xs text-muted-foreground">{what}</span>}
 									</button>
 								</li>
