@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { ApiError } from "@/api/Http";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, setAtlasGen } from "@/api/Http";
 import { BookmarksTab } from "@/components/bookmarks/BookmarksTab";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useAppStore } from "@/store/AppStore";
 import { bookmarks, state } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
@@ -22,6 +23,13 @@ describe("BookmarksTab", () => {
 		expect(pen).not.toHaveClass("opacity-0");
 	});
 
+	it("a group's play button starts its tour; an empty group has none", async () => {
+		const { user } = renderWithApp(<BookmarksTab />, { "GET /api/bookmarks": bookmarks });
+		await user.click(await screen.findByRole("button", { name: "Tour Boss" }));
+		expect(useAppStore.getState().tour).toEqual({ group: "Boss", id: null, at: 0, playing: false });
+		expect(screen.queryByRole("button", { name: "Tour Farm" })).toBeNull();
+	});
+
 	it("hides a bookmark with its eye", async () => {
 		const { user, calls } = renderWithApp(<BookmarksTab />, {
 			"GET /api/bookmarks": bookmarks,
@@ -37,6 +45,65 @@ describe("BookmarksTab", () => {
 		await user.click(await screen.findByRole("checkbox", { name: "Pick big boss" }));
 		await user.click(screen.getByRole("button", { name: "Delete" }));
 		expect(useAppStore.getState().confirm?.text).toBe("Delete 1 bookmark?");
+		expect(useAppStore.getState().confirm?.title).toBe("Delete bookmark"); // (one: it said "bookmarks": app check)
+	});
+
+	it("each tick is said in the Log tab, as box select's picks are (user's rule; they said nothing: app check)", async () => {
+		const { user, calls } = renderWithApp(<BookmarksTab />, {
+			"GET /api/bookmarks": bookmarks,
+			"POST /api/log": { ok: true },
+		});
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		const tick = await screen.findByRole("checkbox", { name: "Pick big boss" });
+		await user.click(tick);
+		await user.click(tick);
+		await waitFor(() => expect(said()).toEqual(["Bookmarks: 1 bookmark picked", "Bookmarks: picks let go"]));
+	});
+
+	it("picks still ticked when the list goes (another tab or page) are said let go with it (app check)", async () => {
+		const { user, calls, unmount } = renderWithApp(<BookmarksTab />, {
+			"GET /api/bookmarks": bookmarks,
+			"POST /api/log": { ok: true },
+		});
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		await user.click(await screen.findByRole("checkbox", { name: "Pick big boss" }));
+		await waitFor(() => expect(said()).toEqual(["Bookmarks: 1 bookmark picked"]));
+		unmount();
+		await waitFor(() => expect(said()).toEqual(["Bookmarks: 1 bookmark picked", "Bookmarks: picks let go"]));
+	});
+
+	it("picks made in an atlas no longer open are let go there, not in the new atlas's log (CodeRabbit)", async () => {
+		const { user, calls, unmount } = renderWithApp(<BookmarksTab />, {
+			"GET /api/bookmarks": bookmarks,
+			"POST /api/log": { ok: true },
+		});
+		const said = () => calls.filter((c) => c.path === "/api/log").flatMap((c) => (c.body as { lines: string[] }).lines);
+		await user.click(await screen.findByRole("checkbox", { name: "Pick big boss" }));
+		await waitFor(() => expect(said()).toEqual(["Bookmarks: 1 bookmark picked"]));
+		try {
+			setAtlasGen(7); // (another atlas opened: the tab goes with it)
+			unmount();
+			const probe = { log: vi.fn(async () => {}) };
+			logOnPage(probe as never, ["probe"]); // (every line said before it has gone out once this one does)
+			await waitFor(() => expect(probe.log).toHaveBeenCalled());
+			expect(said()).toEqual(["Bookmarks: 1 bookmark picked"]);
+		} finally {
+			setAtlasGen(null);
+		}
+	});
+
+	it("a list gone with nothing picked says nothing", async () => {
+		const { calls, unmount } = renderWithApp(<BookmarksTab />, {
+			"GET /api/bookmarks": bookmarks,
+			"POST /api/log": { ok: true },
+		});
+		await screen.findByRole("checkbox", { name: "Pick big boss" });
+		unmount();
+		// every line said before it has gone out once this one does (one queue)
+		const probe = { log: vi.fn(async () => {}) };
+		logOnPage(probe as never, ["probe"]);
+		await waitFor(() => expect(probe.log).toHaveBeenCalled());
+		expect(calls.some((c) => c.path === "/api/log")).toBe(false);
 	});
 
 	it("Add bookmark waits for a click on the map", async () => {
@@ -160,6 +227,11 @@ describe("BookmarksTab", () => {
 		expect(useAppStore.getState().route).toMatchObject({ path: [252, 253, 262], at: 0, saved: 5 });
 		// your position stays as it is (user: deleting a tracked route left a stray "I'm here")
 		expect(calls.some((c) => c.path === "/api/settings")).toBe(false);
+	});
+
+	it("says how to pick several maps on the map (user)", async () => {
+		renderWithApp(<BookmarksTab />, { "GET /api/bookmarks": bookmarks });
+		expect(await screen.findByText(/Shift-drag on the map to pick several maps/)).toBeInTheDocument();
 	});
 });
 

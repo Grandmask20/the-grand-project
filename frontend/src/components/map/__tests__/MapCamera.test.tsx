@@ -1,6 +1,7 @@
 import { act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MapCamera } from "@/components/map/MapCamera";
+import { flyTag } from "@/logic/map/Flight";
 import { useAppStore } from "@/store/AppStore";
 import { mapInfo } from "@/test/Fixtures";
 import { geo, renderOnMap } from "@/test/RenderOnMap";
@@ -31,10 +32,20 @@ describe("MapCamera", () => {
 
 	it("puts the spot below a box over the map's top (the Re-check's changes)", () => {
 		const { fm } = renderOnMap(<MapCamera />);
-		act(() => useAppStore.getState().flyTo(10, 20, 1, 300)); // (the box ends 300 px down; the map starts at 0)
+		act(() => useAppStore.getState().flyTo(10, 20, 1, { clearTop: 300 })); // (the box ends 300 px down; the map at 0)
 		expect(fm.map.flyTo.mock.calls[0][0]).toMatchObject({ center: geo.toLngLat(10, 20), offset: [0, 150] });
 		act(() => useAppStore.getState().flyTo(10, 20, 1));
 		expect(fm.map.flyTo.mock.calls[1][0]).not.toHaveProperty("offset");
+	});
+
+	it("a flight's events carry the tag it was asked with (the tour's drum follows its own flight)", () => {
+		const { fm } = renderOnMap(<MapCamera />);
+		const seen: unknown[] = [];
+		fm.map.on("moveend", (e?: unknown) => seen.push(flyTag(e)));
+		act(() => useAppStore.getState().flyTo(10, 20, 1, { tag: "tour:3" }));
+		expect(fm.map.flyTo.mock.calls[0][1]).toEqual({ flyTag: "tour:3" });
+		act(() => useAppStore.getState().flyTo(30, 20, 1));
+		expect(seen).toEqual(["tour:3", undefined]);
 	});
 
 	it("fits the atlas when asked", () => {

@@ -6,6 +6,7 @@ import { useMapView } from "@/hooks/map/UseMapView";
 import { landmarkColours } from "@/logic/Colours";
 import { type PlacedLabel, placeLabels } from "@/logic/Labels";
 import { iconPx } from "@/logic/map/Sizes";
+import { shownAt } from "@/logic/Replay";
 import { useAppStore } from "@/store/AppStore";
 
 const ICON_LABEL_ZOOM_PX = 18; // icon names show once an icon is this many px across on screen
@@ -52,7 +53,7 @@ export function MapLabels() {
 				const p = f.properties ?? {};
 				// while replaying, items are only see-through until revealed: their names wait too
 				const rp = useAppStore.getState().replay;
-				if (rp && typeof p.step === "number" && p.step >= rp.pos) continue;
+				if (rp && typeof p.step === "number" && !shownAt(p.step, rp.pos)) continue;
 				const key = `${layer}:${p.id ?? p.label ?? f.id}`;
 				if (seen.has(key)) continue;
 				seen.add(key);

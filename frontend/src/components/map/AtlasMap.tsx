@@ -9,8 +9,11 @@ import { MapViewContext } from "@/hooks/map/UseMapView";
 import { Geo } from "@/logic/Geo";
 import { mapStyle } from "@/logic/map/LayerOrder";
 import { useAppStore } from "@/store/AppStore";
+import { BookmarkTour } from "./BookmarkTour";
+import { BoxSelect } from "./BoxSelect";
 import { MapControls } from "./controls/MapControls";
 import { FrameRecorder } from "./FrameRecorder";
+import { HoverPeek } from "./HoverPeek";
 import { AtlasLayers } from "./layers/AtlasLayers";
 import { BookmarkLayer } from "./layers/BookmarkLayer";
 import { DebugMarkLayers } from "./layers/DebugMarkLayers";
@@ -97,6 +100,7 @@ export function AtlasMap({ info, meta }: Props) {
 				attributionControl={false}
 				doubleClickZoom={false}
 				dragPan={false} // MapPan's own
+				boxZoom={false} // Shift-drag: BoxSelect's box
 				// right-drag turns by sideways movement everywhere: MapLibre's default turns by the angle around the view's
 				// centre once the mouse is 100 px above or below it and flips direction across it, so turning jumped and
 				// reversed near the middle (user: too sensitive at some points, as if it turned a full circle). Passed on to
@@ -124,6 +128,8 @@ export function AtlasMap({ info, meta }: Props) {
 						<GhostLayers />
 						<QuestionLayers />
 						<MapInteraction />
+						<HoverPeek />
+						<BoxSelect />
 						<MapCamera />
 						<MapLabels />
 						<PlayerMarker />
@@ -135,6 +141,7 @@ export function AtlasMap({ info, meta }: Props) {
 			{map && (
 				<MapViewContext.Provider value={view}>
 					<SelectionBox />
+					<BookmarkTour />
 				</MapViewContext.Provider>
 			)}
 			{!shown && (

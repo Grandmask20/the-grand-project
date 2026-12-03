@@ -1,10 +1,13 @@
 import { CheckIcon, NavigationIcon } from "lucide-react";
+import { useState } from "react";
 import { Section } from "@/components/common/Section";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAppClient } from "@/hooks/app/UseAppClient";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useTypes } from "@/hooks/find/UseTypes";
 import { nextNew, useRoutes } from "@/hooks/map/UseRoutes";
-import { useAppStore } from "@/store/AppStore";
+import { refusedControl, useAppStore, useEditsRefused } from "@/store/AppStore";
 import { cn } from "@/utils/Cn";
 import { RouteProgress } from "./RouteProgress";
 
@@ -22,6 +25,18 @@ export function RouteTab() {
 	const setHighlight = useAppStore((s) => s.setHighlight);
 	const icons = useTypes().data?.sections.find((s) => s.title === "Map icons")?.rows ?? [];
 	const iconOf = new Map(icons.map((r) => [r.icon, r.label]));
+	// the timelapse open: no route or position set, changed or flown to (user: they'd conflict; useRoutes refuses
+	// them), each control greyed with the reason as its tip, as refused edits are (refusedControl)
+	const refused = useEditsRefused();
+	const no = refusedControl(refused);
+	const [nearestOpen, setNearestOpen] = useState(false);
+	// a flight you asked for says where it went (user's rule: every change made through an input; Go there said
+	// nothing: app check)
+	const app = useAppClient();
+	const fly = (x: number, y: number, px: number, where: string) => {
+		logOnPage(app, [`Route: went to ${where}`]);
+		flyTo(x, y, px);
+	};
 
 	return (
 		<div className="flex flex-col gap-5">
@@ -32,6 +47,7 @@ export function RouteTab() {
 						size="xs"
 						variant={mode.kind === "player" ? "default" : "outline"}
 						onClick={() => setMode({ kind: "player" })}
+						{...no}
 					>
 						Set my position
 					</Button>
@@ -39,13 +55,14 @@ export function RouteTab() {
 						<Button
 							size="xs"
 							variant="outline"
-							onClick={() => flyTo(routes.player?.x ?? 0, routes.player?.y ?? 0, 0.5)}
+							onClick={() => fly(routes.player?.x ?? 0, routes.player?.y ?? 0, 0.5, "your position")}
+							{...no}
 						>
 							Go there
 						</Button>
 					)}
 					{routes.player && (
-						<Button size="xs" variant="outline" onClick={routes.clearPlayer}>
+						<Button size="xs" variant="outline" onClick={routes.clearPlayer} {...no}>
 							Forget my position
 						</Button>
 					)}
@@ -70,8 +87,14 @@ export function RouteTab() {
 			</Section>
 
 			<Section title="Route">
-				<Select value="" onValueChange={(v) => routes.routeToNearest(v, iconOf.get(v))}>
-					<SelectTrigger size="sm" aria-label="Route to the nearest">
+				<Select
+					value=""
+					// (it stays closed while refused: its trigger says why)
+					open={nearestOpen}
+					onOpenChange={(o) => setNearestOpen(o && !refused)}
+					onValueChange={(v) => routes.routeToNearest(v, iconOf.get(v))}
+				>
+					<SelectTrigger size="sm" aria-label="Route to the nearest" {...no}>
 						<SelectValue placeholder="to the nearest map with…" />
 					</SelectTrigger>
 					<SelectContent>
@@ -93,10 +116,10 @@ export function RouteTab() {
 				<Section title="Tracking">
 					<RouteProgress path={route.path} at={route.at} />
 					<div className="flex gap-1.5">
-						<Button size="xs" disabled={next === null} onClick={routes.nextMap}>
+						<Button size="xs" disabled={next === null} onClick={routes.nextMap} {...no}>
 							Next map
 						</Button>
-						<Button size="xs" variant="outline" onClick={routes.clear}>
+						<Button size="xs" variant="outline" onClick={routes.clear} {...no}>
 							Stop tracking
 						</Button>
 					</div>
@@ -113,9 +136,10 @@ export function RouteTab() {
 									<button
 										type="button"
 										title={what ? `map #${id} · ${what}` : `map #${id}`}
-										onClick={() => p && flyTo(p[0], p[1], 0.6)}
+										onClick={() => p && fly(p[0], p[1], 0.6, `map #${id}`)}
+										{...no}
 										className={cn(
-											"flex min-h-8 w-full items-center gap-2.5 rounded px-1.5 text-left text-sm hover:bg-accent",
+											"flex min-h-8 w-full items-center gap-2.5 rounded px-1.5 text-left text-sm hover:not-aria-disabled:bg-accent",
 											here && "bg-accent",
 											run && "text-muted-foreground",
 										)}

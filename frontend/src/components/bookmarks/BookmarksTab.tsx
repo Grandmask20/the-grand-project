@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, RouteIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, PlayIcon, RouteIcon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppQueryKeys } from "@/api/AppQueryKeys";
+import { sameAtlas } from "@/api/Http";
 import { GameIcon } from "@/components/common/GameIcon";
 import { RouteProgress } from "@/components/route/RouteProgress";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { Bookmark, Bookmarks, SavedRoute } from "@/domain/bookmarks/Bookmarks";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useMeta } from "@/hooks/app/UseMeta";
+import { logOnPage } from "@/hooks/app/UsePageLog";
+import { useBookmarkActions } from "@/hooks/bookmarks/UseBookmarkActions";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
+import { useStartTour } from "@/hooks/bookmarks/UseStartTour";
 import { routeBox, routeTitle } from "@/hooks/map/UseRoutes";
 import { bookmarkLook, type Look } from "@/logic/BookmarkLook";
 import { useAppStoreCalm } from "@/store/AppStore";
@@ -17,6 +21,9 @@ import { cn } from "@/utils/Cn";
 import { plural } from "@/utils/Format";
 import { LookMark } from "./LookPicker";
 import { SavedRouteMenu } from "./SavedRouteMenu";
+
+// the picks gone, in the Log tab's words (box select's say the same)
+const PICKS_LET_GO = "Bookmarks: picks let go";
 
 /** A row's pen or bin: shown while the row is pointed at or in focus (user: hidden until hovered is fine); always on
  * a touch screen (can-hover, Theme.css). */
@@ -45,6 +52,7 @@ export function BookmarksTab() {
 	// an empty group)
 	const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
 	const s = useAppStoreCalm();
+	const startTour = useStartTour();
 	const [routeMenu, setRouteMenu] = useState<{
 		x: number;
 		y: number;
@@ -84,6 +92,33 @@ export function BookmarksTab() {
 		allIds.every((id) => picked.has(id)) &&
 		groups.every((g) => g.items.length || pickedGroups.has(g.name));
 	const emptyPicked = groups.filter((g) => !g.items.length && pickedGroups.has(g.name)).map((g) => g.name);
+	// the ticks said in the Log tab at every change, as box select's picks are (user's rule: every change made through
+	// an input; they said nothing: app check); none for the tab opening
+	const picksLine =
+		ids.length || emptyPicked.length
+			? `Bookmarks: ${[
+					ids.length ? plural(ids.length, "bookmark") : "",
+					emptyPicked.length ? plural(emptyPicked.length, "empty group") : "",
+				]
+					.filter(Boolean)
+					.join(" and ")} picked`
+			: PICKS_LET_GO;
+	// the line last said of the picks, and the atlas they were made in: letting them go is said there (another atlas
+	// opened meanwhile, and the line went into its log: CodeRabbit)
+	const picksSaid = useRef<{ line: string; inAtlas: () => boolean } | null>(null);
+	useEffect(() => {
+		const was = picksSaid.current;
+		const inAtlas = picksLine === PICKS_LET_GO && was ? was.inAtlas : sameAtlas();
+		if (was && was.line !== picksLine) logOnPage(app, [picksLine], inAtlas);
+		picksSaid.current = { line: picksLine, inAtlas };
+	}, [app, picksLine]);
+	// the list gone (another tab or page): its picks go with it, and that is said too (the Log's last word on them
+	// stayed "picked": app check)
+	const listGone = useEffectEvent(() => {
+		const was = picksSaid.current;
+		if (was && was.line !== PICKS_LET_GO) logOnPage(app, [PICKS_LET_GO], was.inAtlas);
+	});
+	useEffect(() => () => listGone(), []);
 
 	// folding: kept per atlas by the app (user: Fold all was forgotten after a reload), shown at once
 	const queryClient = useQueryClient();
@@ -100,30 +135,35 @@ export function BookmarksTab() {
 	};
 
 	const adding = s.mode.kind === "bookmark";
+	// removed and hidden as the map's boxes and menus do it (useBookmarkActions: the tab had its own copy)
+	const actions = useBookmarkActions();
 	const remove = (ids: number[], name?: string, emptyGroups: string[] = []) =>
-		s.askConfirm({
-			title: "Delete bookmarks",
-			text: name
-				? `Delete "${name}"?`
-				: `Delete ${[
-						ids.length ? plural(ids.length, "bookmark") : "",
-						emptyGroups.length ? plural(emptyGroups.length, "empty group") : "",
-					]
-						.filter(Boolean)
-						.join(" and ")}?`,
-			yes: "Delete",
-			danger: true,
-			onYes: () =>
-				void Promise.all([
-					ids.length ? app.deleteBookmarks(ids) : null,
-					emptyGroups.length ? app.deleteGroups(emptyGroups) : null,
-				])
-					.then(() => {
-						setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))));
-						setPickedGroups((g) => new Set([...g].filter((n) => !emptyGroups.includes(n))));
-					})
-					.catch(fail),
-		});
+		actions.remove(
+			ids,
+			{
+				// what it deletes, one or more (one bookmark asked "Delete bookmarks": app check)
+				title: `Delete ${[
+					ids.length ? (ids.length === 1 ? "bookmark" : "bookmarks") : "",
+					emptyGroups.length ? (emptyGroups.length === 1 ? "empty group" : "empty groups") : "",
+				]
+					.filter(Boolean)
+					.join(" and ")}`,
+				text: name
+					? `Delete "${name}"?`
+					: `Delete ${[
+							ids.length ? plural(ids.length, "bookmark") : "",
+							emptyGroups.length ? plural(emptyGroups.length, "empty group") : "",
+						]
+							.filter(Boolean)
+							.join(" and ")}?`,
+				yes: "Delete",
+			},
+			() => {
+				setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))));
+				setPickedGroups((g) => new Set([...g].filter((n) => !emptyGroups.includes(n))));
+			},
+			emptyGroups,
+		);
 
 	return (
 		// anything else done here ends "Add bookmark" (user: it stayed on after editing and deleting bookmarks, and the
@@ -229,6 +269,11 @@ export function BookmarksTab() {
 					</Button>
 				</div>
 			)}
+			{/* (user: say it where bookmarks are) */}
+			<p className="px-0.5 pb-1 text-xs text-muted-foreground">
+				Shift-drag on the map to pick several maps, then Bookmark all or Un-bookmark all; a click off the maps (or Esc)
+				lets them go.
+			</p>
 			{groups.map((g) => {
 				const folded = !!g.folded;
 				return (
@@ -270,6 +315,12 @@ export function BookmarksTab() {
 							>
 								{g.name} <span className="font-normal text-muted-foreground">({g.items.length})</span>
 							</button>
+							{/* its tour: the camera from one bookmark to the next (BookmarkTour) */}
+							{g.items.some((b) => !b.route) && (
+								<RowAction label={`Tour ${g.name}`} onClick={() => void startTour(g.name)}>
+									<PlayIcon className="size-4" />
+								</RowAction>
+							)}
 							{/* the pen: its name and look (user: icons and colours per group) */}
 							<RowAction
 								label={`Edit ${g.name}`}
@@ -316,7 +367,7 @@ export function BookmarksTab() {
 										<button
 											type="button"
 											aria-label={b.hidden ? `Show ${b.name}` : `Hide ${b.name}`}
-											onClick={() => void app.toggleBookmark(b.id).catch(fail)}
+											onClick={() => actions.toggle(b.id)}
 										>
 											{b.shown ? (
 												<EyeIcon className="size-[18px]" />

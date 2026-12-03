@@ -42,7 +42,8 @@ export function fakeMap({ style = true }: { style?: boolean } = {}) {
 	const fire = (type: string, e: Record<string, unknown> = {}) => {
 		for (const fn of [...(listeners.get(type) ?? [])]) fn({ type, target: map, ...e });
 	};
-	const move = (to: { center?: unknown; zoom?: number; pitch?: number; bearing?: number }) => {
+	// (as MapLibre: what the camera's methods are given as event data rides on the events they fire)
+	const move = (to: { center?: unknown; zoom?: number; pitch?: number; bearing?: number }, data?: object) => {
 		if (to.center) {
 			const c = to.center as [number, number] | { lng: number; lat: number };
 			const [lng, lat] = Array.isArray(c) ? c : [c.lng, c.lat];
@@ -52,12 +53,13 @@ export function fakeMap({ style = true }: { style?: boolean } = {}) {
 		const pitched = to.pitch !== undefined && to.pitch !== cam.pitch;
 		if (to.pitch !== undefined) cam.pitch = to.pitch;
 		if (to.bearing !== undefined) cam.bearing = to.bearing;
+		const e = { ...data };
 		if (pitched) {
-			fire("pitch");
-			fire("pitchend");
+			fire("pitch", e);
+			fire("pitchend", e);
 		}
-		fire("move");
-		fire("moveend");
+		fire("move", e);
+		fire("moveend", e);
 	};
 
 	const map = {
@@ -103,6 +105,7 @@ export function fakeMap({ style = true }: { style?: boolean } = {}) {
 		jumpTo: vi.fn(move),
 		easeTo: vi.fn(move),
 		flyTo: vi.fn(move),
+		stop: vi.fn(),
 		panBy: vi.fn(([dx, dy]: [number, number]) => move({ center: [cam.lng + dx / 100, cam.lat - dy / 100] })),
 		fitBounds: vi.fn((b: [[number, number], [number, number]]) =>
 			move({ center: [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] }),

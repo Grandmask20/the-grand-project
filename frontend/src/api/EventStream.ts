@@ -107,8 +107,9 @@ export function createEventHandler(queryClient: QueryClient) {
 					"bookmarks",
 					"recent",
 					"atlases",
+					"sources",
 				);
-				if (kind === "atlas") refresh("debug", "fog", "sources");
+				if (kind === "atlas") refresh("debug", "fog");
 				break;
 			case "terrain":
 			case "filters":

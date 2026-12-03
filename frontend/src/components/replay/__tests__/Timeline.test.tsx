@@ -17,6 +17,18 @@ describe("Timeline", () => {
 		expect(screen.getByRole("slider", { name: "Replay position" })).toHaveAttribute("aria-valuenow", "2");
 	});
 
+	it("says it was held and let go, once each, not how it moved (the Log tab: user)", () => {
+		const onHold = vi.fn();
+		const onSeek = vi.fn();
+		render(<Timeline plan={plan} pos={2} sessions={[]} onSeek={onSeek} onHold={onHold} />);
+		const slider = screen.getByRole("slider");
+		fireEvent.pointerDown(slider, { clientX: 10, pointerId: 1 });
+		fireEvent.pointerMove(slider, { clientX: 20, buttons: 1, pointerId: 1 });
+		fireEvent.pointerUp(slider, { clientX: 20, pointerId: 1 });
+		fireEvent.pointerCancel(slider, { pointerId: 1 }); // (after the let go: not again)
+		expect(onHold.mock.calls).toEqual([[true], [false]]);
+	});
+
 	it("seeks with the keys", () => {
 		const onSeek = vi.fn();
 		render(<Timeline plan={plan} pos={2} sessions={[]} onSeek={onSeek} />);

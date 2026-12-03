@@ -1,6 +1,9 @@
 import type { Style } from "@/domain/app/Style";
 
 /** The page's settings kept by the app (they change what the map's tiles hold). */
+/** The View tab's icon style to start with (the app's own default): the game's art. */
+export const ICON_STYLE_DEFAULT = "game art";
+
 export interface UiSettings {
 	layers: Record<string, boolean>;
 	multi_only: boolean;

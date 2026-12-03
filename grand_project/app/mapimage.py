@@ -51,7 +51,7 @@ from grand_project.webmap.solids import map_pillar, structure
 from grand_project.webmap.tiles import Grid, RasterTiler, VectorTiler
 
 from .constants import TERRAIN_PIXELS, TILE_CACHE
-from .icons import bgr_hex, icon_art_version, icon_col, icon_label, icon_name
+from .icons import bgr_hex, icon_art_version, icon_col, icon_label, icon_name, icon_rooms
 from .tilesource import TileSource
 
 LOG = atlas_log.get("app")
@@ -586,6 +586,10 @@ class MapImageMixin:
         # releases the claim (a failing temp folder or input write left it set: "already running" until a restart),
         # and a Stop during it is kept and honoured at registration (it was lost: CodeRabbit, rounds 3 and 4)
         with self._lock:
+            # the timelapse in view: it would change the map image it shows (user); checked with the claim, so it
+            # can't open in between (as adding a bookmark: CodeRabbit)
+            if why := self.edit_refused():
+                raise ValueError(why)
             # the check and the claim in one step: two quick clicks both passed the check and started two
             # processes, the first one then out of stop_seams' reach (CodeRabbit)
             w = self._seams_waiting
@@ -881,21 +885,24 @@ class MapImageMixin:
             "hidden": set(s["hidden_types"]),
         }
 
-    def node_shown(self, n: dict, fl: dict, src: TileSource | None = None) -> bool:
+    def node_shown(self, i: int, fl: dict, src: TileSource | None = None) -> bool:
         """Whether a map node passes the filters (removed map nodes never do).
 
         Args:
-            n: Map node dict.
+            i: The map node's index in the model.
             fl: _flags().
             src: The tiles' source it is read from (None: the session as it is now).
 
         Returns:
             True when shown.
         """
+        S = src or self
+        n = S.V["nodes"][i]
         st = n["status"]
         if st == "removed" or (st == "doubtful" and not fl["doubtful"]):
             return False
-        if fl["multi"] and n.get("seen", 1) < 2 and st != "icon":
+        # "only what 2+ screenshots show": those that show it clearly, the box's count (clear_counts: one count)
+        if fl["multi"] and S.D["clear"][i] < 2 and st != "icon":
             return False
         if fl["only_icons"]:
             shown = {icon_name(r) for r in n.get("icons", [])} - fl["hidden"]
@@ -1020,6 +1027,9 @@ class MapImageMixin:
                 "units": WEBMAP_ICON_UNITS,
                 "min_px": WEBMAP_ICON_MIN_PX,
                 "art": icon_art_version(),  # (in the pictures' URLs)
+                # the types whose ring reaches past the plain one, and how far: their pictures are drawn that much
+                # bigger (the game art style), their art as big as any other's
+                "rooms": icon_rooms(),
             },
         }
 
@@ -1402,7 +1412,7 @@ class MapImageMixin:
         V, D, fl, grid = src.V, src.D, {**src.flags, "freq": 0.0}, src.grid
         nodes = V["nodes"]
         W = grid.world_px
-        node_ok = [self.node_shown(n, fl, src) for n in nodes]
+        node_ok = [self.node_shown(i, fl, src) for i in range(len(nodes))]
         potential = D.get("potential", {})
         rs = src.replay if steps else None  # the step each item appears at (the page filters)
 

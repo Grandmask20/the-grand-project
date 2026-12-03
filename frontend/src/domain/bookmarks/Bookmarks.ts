@@ -49,6 +49,9 @@ export interface Bookmark {
 	plain?: boolean;
 	/** A saved route (Route in the top bar, Save route): no pin, its line on the map. */
 	route?: SavedRoute;
+	/** The map it stands on, by the app's rule (the nearest map within the same spot); none: off any map, or a saved
+	 * route. */
+	map?: number;
 }
 
 export interface BookmarkDraft {

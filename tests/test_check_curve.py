@@ -1,4 +1,5 @@
-"""The order the path check scores links in (finalize.check._curve_keys): along the atlas, cell by cell."""
+"""The atlas-wide check (finalize.check): the order its path check scores links in (_curve_keys: along the atlas, cell
+by cell), the decoded screenshots it keeps, where its closing numbers go."""
 
 import numpy as np
 
@@ -48,3 +49,18 @@ def test_the_check_trims_a_cache_a_placement_just_filled(monkeypatch):
     monkeypatch.setattr(check, "_finalize", lambda atlas, log=None: seen.append(len(atlas._images)) or {})
     check.finalize(at)
     assert seen == [check.FINAL_IMAGE_CACHE] and "s0.png" not in at._images  # (the oldest let go)
+
+
+def test_the_checks_own_numbers_go_to_the_log_file_not_the_callers_log(monkeypatch):
+    # (the app's Log tab said "final: nodes_kept 9064, ..." next to the top bar's 9063 maps, one deleted by hand:
+    # developer detail, and one count everywhere - user's rule)
+    from grand_project import core
+    from grand_project.finalize import check
+
+    in_file, said = [], []
+    monkeypatch.setattr(check, "_log", in_file.append)
+    check.finalize(core.Atlas(), log=said.append)
+    assert said and not any(s.startswith("final:") for s in said)  # (its other lines still reach the caller)
+    assert len(in_file) == 1 and in_file[0].startswith("final: nodes_kept 0")
+    check.finalize(core.Atlas(), log=None)  # (a local re-check's sub-check: none asked for)
+    assert len(in_file) == 1

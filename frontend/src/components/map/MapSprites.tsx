@@ -1,12 +1,35 @@
 import type { MapStyleImageMissingEvent } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import nodePicture from "@/assets/map_node_icon.webp";
+import ringSelected from "@/assets/poe/atlasfavouredmapglow.png";
+import ringHover from "@/assets/poe/gembgroundglow.png";
+import ringSearch from "@/assets/poe/gembgroundglowsearch.png";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useSettings } from "@/hooks/app/UseSettings";
 import { mapAlive, useMapLibre } from "@/hooks/map/UseMapLibre";
 import { useMapView } from "@/hooks/map/UseMapView";
-import { OWN_IMAGES, squareImage } from "@/logic/map/Pictures";
+import { discImage, OWN_IMAGES, squareImage } from "@/logic/map/Pictures";
+import { hexRgb, overItself, RING_TINT, tintPixels } from "@/logic/map/RingTint";
+import { RING_PX } from "@/logic/map/Sizes";
 import { symbolImage } from "@/logic/Symbols";
+
+/** A picture's pixels, as the map takes them. */
+type Pixels = { width: number; height: number; data: Uint8Array };
+
+/** A picture's pixels changed by `change` (RGBA), or null where there is no canvas to read them. */
+function pixels(
+	img: HTMLImageElement | ImageBitmap,
+	change: (px: Uint8ClampedArray) => Uint8ClampedArray,
+): Pixels | null {
+	const c = document.createElement("canvas");
+	c.width = img.width;
+	c.height = img.height;
+	const ctx = c.getContext("2d");
+	if (!ctx) return null;
+	ctx.drawImage(img, 0, 0);
+	const px = ctx.getImageData(0, 0, c.width, c.height);
+	return { width: c.width, height: c.height, data: new Uint8Array(change(px.data).buffer) };
+}
 
 /**
  * The pictures the map's layers draw: its own (the squares map style, the game's map node picture) and the map
@@ -25,6 +48,7 @@ export function MapSprites() {
 
 	useEffect(() => {
 		if (!map.hasImage("node-square")) map.addImage("node-square", squareImage(), { sdf: true });
+		if (!map.hasImage("ring-disc")) map.addImage("ring-disc", discImage(RING_PX), { sdf: true });
 		if (!map.hasImage("node-square-solid")) map.addImage("node-square-solid", squareImage(true), { sdf: true });
 		void map
 			.loadImage(nodePicture)
@@ -32,6 +56,46 @@ export function MapSprites() {
 				if (mapAlive(map) && !map.hasImage("node-picture")) map.addImage("node-picture", img.data);
 			})
 			.catch(() => undefined); // the "map icons" style then draws nothing
+	}, [map]);
+
+	// the map rings: the game's glows (hovered, selected, Find's results), each added RING_PX across whatever its own
+	// size (its pixel ratio), so one icon-size draws them alike (Sizes.ringIconSize); Find's drawn over itself (user:
+	// once was a bit faint). Coloured rings ("ring-tint:#rrggbb"): the hover glow in that colour, made when a layer
+	// first asks (blank until the glow is in: then put in). The hover glow loaded once for both (it was twice)
+	useEffect(() => {
+		let live = true;
+		const add = (name: string, img: HTMLImageElement | ImageBitmap | Pixels) => {
+			if (live && mapAlive(map) && !map.hasImage(name)) map.addImage(name, img, { pixelRatio: img.width / RING_PX });
+		};
+		const hover = map.loadImage(ringHover).then((r) => r.data);
+		// (a ring that doesn't come in isn't drawn)
+		void hover.then((img) => add("ring-hover", img)).catch(() => undefined);
+		void map
+			.loadImage(ringSelected)
+			.then((r) => add("ring-selected", r.data))
+			.catch(() => undefined);
+		void map
+			.loadImage(ringSearch)
+			.then((r) => add("ring-search", pixels(r.data, overItself) ?? r.data))
+			.catch(() => undefined);
+		const missing = (e: MapStyleImageMissingEvent) => {
+			if (!e.id.startsWith(RING_TINT) || map.hasImage(e.id)) return;
+			const rgb = hexRgb(e.id.slice(RING_TINT.length));
+			map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
+			void hover
+				.then((img) => {
+					const pic = rgb && pixels(img, (px) => tintPixels(px, rgb));
+					if (!pic || !live || !mapAlive(map) || !map.hasImage(e.id)) return;
+					map.removeImage(e.id);
+					add(e.id, pic);
+				})
+				.catch(() => undefined);
+		};
+		map.on("styleimagemissing", missing);
+		return () => {
+			live = false;
+			map.off("styleimagemissing", missing);
+		};
 	}, [map]);
 
 	// the pictures in the current style replace the blank (or older) ones, several at once: another style or art loads
@@ -57,7 +121,7 @@ export function MapSprites() {
 		let waiting: (readonly [string, HTMLImageElement | ImageBitmap])[] = [];
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const missing = (e: MapStyleImageMissingEvent) => {
-			if (OWN_IMAGES.has(e.id) || map.hasImage(e.id)) return;
+			if (OWN_IMAGES.has(e.id) || e.id.startsWith(RING_TINT) || map.hasImage(e.id)) return;
 			// a bookmark's symbol in its colour ("sym:<name>:<colour>"): drawn here, not fetched
 			if (e.id.startsWith("sym:")) {
 				const pic = symbolImage(e.id);

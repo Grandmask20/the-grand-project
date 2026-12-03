@@ -15,6 +15,12 @@ def opened(tmp_path):
     s = AtlasSession(settings={}, worker=False)
     path, pts, _img = make_atlas(tmp_path)
     s.open_atlas(path)
+    # opening starts the locked-stronghold search, which ends with a model rebuild: waited for, as the server tests
+    # do (a test changed the model before it, and a read of the tiles' source, put in place at its end, missed it)
+    t = getattr(s, "_lock_thread", None)
+    if t:
+        t.join(60)
+        assert not t.is_alive(), "the locked-stronghold search didn't end"
     yield s, path, pts
     s.shutdown()
 
@@ -116,18 +122,51 @@ def test_type_list_and_list_of_one_type(opened):
     assert s.list_type("No such type") == []
 
 
+def test_a_path_is_picked_along_the_line_drawn_even_where_it_stops_short_of_its_map(opened):
+    # (its ends were moved onto its maps, so a long first leg ending away from its map was looked for along another
+    # line: user, map #257 - #11923 on the crawl atlas couldn't be clicked)
+    s, _path, _pts = opened
+    k, p = next((k, p) for k, p in enumerate(s.V["paths"]) if p["a"] != p["b"])
+    a, b = s.V["nodes"][p["a"]], s.V["nodes"][p["b"]]
+    # a bent line: from beside map a (30 units off) straight out sideways, then to map b
+    off = (a["x"] - 30, a["y"])
+    bend = (off[0], (a["y"] + b["y"]) / 2 + 200)
+    p["line"] = [list(off), list(bend), [b["x"], b["y"]]]
+    mid = (off[0], off[1] + (bend[1] - off[1]) * 0.6)  # on its first leg, as drawn
+    assert s._pick_path(mid[0], mid[1], 2.0, s._flags()) == ("path", k)
+
+
+def test_a_bookmark_on_a_map_is_that_map(opened):
+    # (its pin and the map were two selections on one spot: user)
+    s, _path, pts = opened
+    n = s.V["nodes"][1]
+    on_map = s.add_bookmark(n["x"] + 5, n["y"] - 5, "on the map")
+    alone = s.add_bookmark(n["x"] + 900, n["y"] + 900, "on its own")
+    d = s.info("bookmark", on_map)
+    assert (d["kind"], d["id"]) == ("node", 1) and d["bookmark"] == on_map
+    assert s.info("bookmark", alone)["kind"] == "bookmark"
+    assert s.bookmark_node(alone) is None
+
+
 def test_details_of_a_map(opened):
     s, _path, _pts = opened
     d = s.info("node", 1)
     assert isinstance(d, dict) and d
+    # (the selected box's details: screenshots that show it, why it is a map, the last re-check's version)
+    assert d["seen"] is None or len(d["seen"]) == 2
+    assert d["reason"] and d["lines"][2 : 2 + len(d["reason"])] == d["reason"]  # (its position line follows)
+    assert "detected" in d
 
 
 def test_route_graph_holds_shown_maps_and_their_paths(opened):
     s, _path, _pts = opened
     g = s.graph()
     ids = {n["id"] for n in g["nodes"]}
-    assert ids and all({"x", "y", "icons", "status", "state"} <= n.keys() for n in g["nodes"])
+    assert ids and all({"x", "y", "icons", "status", "state", "count"} <= n.keys() for n in g["nodes"])
+    assert all(n["count"] >= len(n["icons"]) for n in g["nodes"])  # (each icon, not each type)
+    assert all(set(n["landmark"]) == {"kind", "name"} for n in g["nodes"] if "landmark" in n)
     assert all(e["a"] in ids and e["b"] in ids for e in g["edges"])
+    assert all(s.V["paths"][e["id"]]["a"] == e["a"] for e in g["edges"])  # (the path's own id)
     assert any("line" in e for e in g["edges"])  # a bent path keeps its line
 
 
@@ -215,3 +254,125 @@ def test_a_rows_picture_is_cut_at_its_map_not_at_the_icon(opened):
     s.V["nodes"][v]["tower"] = True  # on a tower: cut where it is (user)
     row = next(r for r in s.search("vaal")["results"] if r["kind"] == "landmark")
     assert row["at"] is None
+
+
+def test_a_maps_screenshots_split_into_clear_ones_and_the_rest_of_its_area(tmp_path):
+    # (user's split: clear = detection saw the map there and the HUD doesn't cover its spot; the area = every
+    # screenshot of the spot, detection or not. The box said detection's count, its window every screenshot: 5 and 7)
+    import json
+
+    from grand_project import core
+
+    path, pts, _img = make_atlas(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    frame = data["frames"][0]
+    H = core.screen_to_atlas(np.array(frame["M"], float), core.Atlas.frame_R(frame))
+    grid = np.array([[x, y] for y in range(20, 1080, 40) for x in range(20, 1920, 40)], float)
+    on_hud = grid[core.on_hud_mask(grid, frame["w"], frame["h"])]
+    assert len(on_hud)  # (the game's HUD has a place on a 1920 x 1080 screenshot)
+    hx, hy = core.persp(H, on_hud[:1])[0]
+    nodes = data["final"]["nodes"]
+    nodes[1]["frames"] = ["a"]  # detection saw it in "a", nothing over it
+    nodes[2]["frames"] = []  # covered by "a", detection didn't see it there
+    nodes.append({**nodes[1], "id": len(nodes), "x": float(hx), "y": float(hy), "frames": ["a"]})  # under the HUD
+    path.write_text(json.dumps(data), encoding="utf-8")
+    s = AtlasSession(settings={}, worker=False)
+    try:
+        s.open_atlas(path)
+        hud = len(nodes) - 1
+        assert [(f["name"], f["found"], f["clear"]) for f in s.sources(0, 0, 1)] == [("a", True, True)]  # (its spot)
+        assert [(f["found"], f["clear"]) for f in s.sources(0, 0, 2)] == [(False, False)]
+        assert [(f["found"], f["clear"]) for f in s.sources(0, 0, hud)] == [(True, False)]
+        # a spot on no map (or a map no longer there): its area alone
+        x, y = pts[1]
+        assert [set(f) for f in s.sources(x, y)] == [{"name", "w", "h", "px", "py", "exists"}]
+        assert s.sources(x, y, 10**6) == s.sources(x, y)
+        # the box's numbers ("Screenshots: 1/1"), and its details' line, from the same split
+        assert [s.info("node", i)["seen"] for i in (1, 2, hud)] == [[1, 1], [0, 1], [0, 1]]
+        assert "seen clearly in 1 of the 1 screenshot(s) of its area" in s.info("node", 1)["lines"]
+        # a map added by hand: none found it, its area counted as any map's
+        s.edit_map(1500.0, 1000.0, "add")
+        mine = next(i for i, n in enumerate(s.V["nodes"]) if n.get("origin") == "by you")
+        info = s.info("node", mine)
+        assert info["seen"] == [0, len(s.sources(1500.0, 1000.0))] and info["added"]
+    finally:
+        s.shutdown()
+
+
+def _hud_atlas(tmp_path):
+    """make_atlas with two screenshots of the same view, and three maps: one both show clearly (#1), one under the HUD
+    in both (found there by detection anyway), one under the HUD detection missed; its Vaal city found in 1 of 1."""
+    import json
+
+    from grand_project import core
+
+    path, pts, _img = make_atlas(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    frame = data["frames"][0]
+    data["frames"].append({**frame, "name": "b", "path": str(tmp_path / "b.png")})
+    H = core.screen_to_atlas(np.array(frame["M"], float), core.Atlas.frame_R(frame))
+    grid = np.array([[x, y] for y in range(20, 1080, 40) for x in range(20, 1920, 40)], float)
+    hx, hy = core.persp(H, grid[core.on_hud_mask(grid, frame["w"], frame["h"])][:1])[0]
+    nodes = data["final"]["nodes"]
+    nodes[1]["frames"] = ["a", "b"]
+    nodes.append({**nodes[1], "id": len(nodes), "x": float(hx), "y": float(hy), "frames": ["a", "b"]})
+    nodes.append({**nodes[1], "id": len(nodes), "x": float(hx) + 1, "y": float(hy), "frames": []})
+    data["final"]["landmarks"][0].update(n=1, could=1)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path, len(nodes) - 2, len(nodes) - 1
+
+
+def test_finds_2_plus_filter_and_a_maps_reasons_count_the_screenshots_that_show_it_clearly(tmp_path):
+    # (app check: Find's "only what 2+ screenshots show" and "confirmed by several screenshots" counted detection's own,
+    # the HUD over the map too, while its box said "Screenshots: 0/2"; one count, user's rule)
+    path, hud, _missed = _hud_atlas(tmp_path)
+    s = AtlasSession(settings={}, worker=False)
+    try:
+        s.open_atlas(path)
+        assert s.D["clear"][1] == 2 and s.D["clear"][hud] == 0
+        assert s.info("node", hud)["seen"] == [0, 2]
+        s.set_ui_settings({"multi_only": True})
+        shown = {n["id"] for n in s.graph()["nodes"]}
+        assert 1 in shown and hud not in shown  # (found in 2, under the HUD in both: shows clearly in none)
+        assert "confirmed by several screenshots" in s.info("node", 1)["reason"]
+        assert "confirmed by detection, though no screenshot shows it clearly" in s.info("node", hud)["reason"]
+        # its city's own line: how often detection found it, not "of" the check's own count ("1 of 1" by "Seen: 1 of 2")
+        lines = s.info("landmark", 0)["lines"]
+        assert "found in 1 screenshot(s)" in lines and not any(" of 1 screenshot" in ln for ln in lines)
+    finally:
+        s.shutdown()
+
+
+def test_a_maps_screenshots_say_the_hud_whenever_it_covers_its_spot(tmp_path):
+    # (app check: detection missed a map under the HUD, and the window said "not found": the HUD is why)
+    path, hud, missed = _hud_atlas(tmp_path)
+    s = AtlasSession(settings={}, worker=False)
+    try:
+        s.open_atlas(path)
+        assert {(f["found"], f["hud"], f["clear"]) for f in s.sources(0, 0, hud)} == {(True, True, False)}
+        assert {(f["found"], f["hud"], f["clear"]) for f in s.sources(0, 0, missed)} == {(False, True, False)}
+        assert {(f["found"], f["hud"], f["clear"]) for f in s.sources(0, 0, 1)} == {(True, False, True)}
+    finally:
+        s.shutdown()
+
+
+@pytest.mark.parametrize("ask", ["graph", "pick_path"])
+def test_a_rebuild_while_the_graph_or_a_path_pick_is_read_never_mixes_two_models(opened, monkeypatch, ask):
+    # (they read the session's model part by part: a rebuild with fewer maps in between had a map looked up past its
+    # end, a 500: CodeRabbit)
+    s, _path, pts = opened
+    real = type(s).node_shown
+
+    def rebuilt(self, i, fl, src=None):
+        if s.V["nodes"] and len(s.V["nodes"]) > 1:  # a rebuild lands as the first map is looked at: one map left
+            small = {**s.V, "nodes": s.V["nodes"][:1], "paths": []}
+            s.V = small
+            s._source = s._source.with_(V=small, D={**s.D, "clear": s.D["clear"][:1]})
+        return real(self, i, fl, src)
+
+    monkeypatch.setattr(type(s), "node_shown", rebuilt)
+    if ask == "graph":
+        assert len(s.graph()["nodes"]) > 1  # (the model it began with, whole)
+    else:
+        (ax, ay), (bx, by) = pts[0], pts[1]  # (path 0-1)
+        assert s._pick_path((ax + bx) / 2, (ay + by) / 2, 1.0, s._flags()) == ("path", 0)

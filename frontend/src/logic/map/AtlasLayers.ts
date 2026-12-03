@@ -4,7 +4,8 @@ import type { Background, UiSettings } from "@/domain/app/UiSettings";
 import type { MapInfo } from "@/domain/map/MapInfo";
 import { cityColours, landmarkColours, styleColour } from "@/logic/Colours";
 import type { Geo } from "@/logic/Geo";
-import { iconMinZoom, iconSize, nodeRadius, ringRadius, worldSize, zoomAt } from "./Sizes";
+import { RING_TINT } from "./RingTint";
+import { iconMinZoom, iconRooms, iconSize, nodeRadius, ringIconSize, STYLE_PX, worldSize, zoomAt } from "./Sizes";
 
 /** Everything that decides how the atlas's own layers look besides their tiles. */
 export interface Look {
@@ -19,9 +20,6 @@ export interface Look {
 /** The source the app's vector tiles are in. */
 export const ATLAS = "atlas";
 
-/** Size of Find's ring past the selection ring's (ring(10) plus its stroke), so it lies outside it. */
-export const FIND_RING = 15;
-
 export const NONE: FilterSpecification = ["==", ["get", "id"], -1];
 
 /** A "Show on the map" toggle: on unless switched off (settings without their layers yet: all on). */
@@ -31,30 +29,61 @@ export const visibility = (on: boolean) => (on ? ("visible" as const) : ("none" 
 
 type Spec<T extends LayerSpecification["type"]> = Extract<LayerSpecification, { type: T }>;
 
+/** A map ring: one of the game's glows (RING pictures, MapSprites; "ring-tint:<colour>" the gem glow in a colour)
+ * lying on the ground over a map, sized with it. */
+export function ringSymbol(
+	id: string,
+	image: "ring-hover" | "ring-selected" | "ring-search" | string | ExpressionSpecification,
+	from: { source: string; "source-layer"?: string; filter?: FilterSpecification },
+	geo: Geo,
+): Spec<"symbol"> {
+	return {
+		id,
+		type: "symbol",
+		...from,
+		layout: {
+			"icon-image": image,
+			"icon-size": ringIconSize(geo),
+			"icon-allow-overlap": true,
+			"icon-ignore-placement": true,
+			"icon-pitch-alignment": "map",
+			"icon-rotation-alignment": "map",
+		},
+	};
+}
+
 /**
- * Find's ring as two circle layers: `<id>-edge`, a wide black stroke, then `<id>`, a narrower white one on the same
- * circle, which leaves a black edge on both sides of the white ring. Outside the yellow selection ring, so a result
- * and the selection never look alike (user's mock-up: the two were both yellow in 3D).
+ * Find's ring: the game's search glow (gembgroundglowsearch), its picture drawn over itself (MapSprites; user: once
+ * was a bit faint, so it was drawn by two layers). Silver, apart from the selected map's gold glow.
  */
 export function findRing(
 	id: "highlight" | "hits",
 	from: { source: string; "source-layer"?: string; filter?: FilterSpecification },
 	geo: Geo,
-	meta: Meta,
-): [Spec<"circle">, Spec<"circle">] {
-	const radius = ringRadius(geo, FIND_RING);
-	const ring = (layer: string, colour: string, width: number): Spec<"circle"> => ({
-		id: layer,
-		type: "circle",
-		...from,
-		paint: {
-			"circle-radius": radius,
-			"circle-color": "rgba(0,0,0,0)",
-			"circle-stroke-color": colour,
-			"circle-stroke-width": width,
-		},
-	});
-	return [ring(`${id}-edge`, "#000000", 6), ring(id, meta.colours.hit, 2.5)];
+): Spec<"symbol"> {
+	return ringSymbol(id, "ring-search", from, geo);
+}
+
+/** A map node's colours in the View tab's style: its colour (its state's, else the style's own, else its status's), filled with it
+ * (`solid`) or bordered: the colour of its icon inside (`iconFill`) and a border (the style's, else its colour). The
+ * map nodes and box select's picked maps take them. */
+export function mapColours(meta: Meta, st: UiSettings["style"]) {
+	const statusColour = [
+		"match",
+		["get", "status"],
+		...Object.entries(meta.colours.node).flat(),
+		"#ffffff",
+	] as unknown as ExpressionSpecification;
+	// a map node named grey / blue / green / red takes its state's colour, else the View tab's colour (or its status')
+	const mapColour = stateColour(meta, typeof st.map_col === "string" && st.map_col ? st.map_col : statusColour);
+	const iconFill: ExpressionSpecification = [
+		"case",
+		["==", ["get", "fill"], ""],
+		meta.colours.no_icon,
+		["get", "fill"],
+	];
+	const border = typeof st.map_border === "string" && st.map_border ? st.map_border : mapColour;
+	return { mapColour, solid: st.map_fill !== "bordered", iconFill, border };
 }
 
 /** The ground drawn from the tiles' shapes (Background: shapes) and the city and stronghold biomes. */
@@ -154,33 +183,16 @@ function stateColour(meta: Meta, fallback: ExpressionSpecification | string): Ex
 export function nodeLayers(geo: Geo, meta: Meta, look: Look): LayerSpecification[] {
 	const st = look.settings.style;
 	const size = Number(st.map_size) || 1;
-	const statusColour = [
-		"match",
-		["get", "status"],
-		...Object.entries(meta.colours.node).flat(),
-		"#ffffff",
-	] as unknown as ExpressionSpecification;
-	const mapColour = stateColour(meta, typeof st.map_col === "string" && st.map_col ? st.map_col : statusColour);
 	// solid: filled with the map's colour (the old window's dots; user: the black inside hid the colour); bordered:
 	// the icon's colour inside a border of its own colour (or the map's colour)
-	const solid = st.map_fill !== "bordered";
-	const iconFill: ExpressionSpecification = [
-		"case",
-		["==", ["get", "fill"], ""],
-		meta.colours.no_icon,
-		["get", "fill"],
-	];
-	const ringColour = solid
-		? "rgba(0,0,0,0.55)"
-		: typeof st.map_border === "string" && st.map_border
-			? st.map_border
-			: mapColour;
+	const { mapColour, solid, iconFill, border } = mapColours(meta, st);
+	const ringColour = solid ? "rgba(0,0,0,0.55)" : border;
 	// tilted with the 3D models on, the flat map node dots would show through the bottom of their pillars (user)
 	const shown =
 		layerOn(look.settings, "Nodes") &&
 		st.map_style !== "hidden" &&
 		!(look.tilted && layerOn(look.settings, "3D models"));
-	const zDots = zoomAt(geo, 0.45);
+	const zDots = zoomAt(geo, STYLE_PX);
 	const z07 = zoomAt(geo, 0.7);
 	const circles = st.map_style !== "squares" && st.map_style !== "map icons";
 	const from = { source: ATLAS, "source-layer": "maps" };
@@ -245,7 +257,12 @@ export function iconLayer(geo: Geo, info: MapInfo, look: Look): Spec<"symbol"> {
 		layout: {
 			visibility: visibility(layerOn(look.settings, "Icons") && !look.tilted),
 			"icon-image": ["get", "name"],
-			"icon-size": iconSize(geo, info, Number(look.settings.style.icon_size) || 1),
+			"icon-size": iconSize(
+				geo,
+				info,
+				Number(look.settings.style.icon_size) || 1,
+				iconRooms(info, look.settings.style.icon_style),
+			),
 			"icon-allow-overlap": true,
 			"icon-ignore-placement": true,
 		},
@@ -257,28 +274,22 @@ export function landmarkLayers(geo: Geo, meta: Meta, look: Look): LayerSpecifica
 	const st = look.settings.style;
 	const on = layerOn(look.settings, "Landmarks");
 	const lm = landmarkColours(meta, st);
-	return [
-		{
-			id: "landmarks",
-			type: "circle",
-			source: ATLAS,
-			"source-layer": "landmarks",
-			layout: { visibility: visibility(on) },
-			paint: {
-				"circle-radius": worldSize(geo, 14, 4),
-				"circle-color": "rgba(0,0,0,0)",
-				"circle-stroke-width": worldSize(geo, 2.2, 1),
-				"circle-stroke-color": [
-					"case",
-					["get", "removed"],
-					meta.colours.removed,
-					["get", "locked"],
-					lm["Locked stronghold"] ?? "#966496",
-					["match", ["get", "kind"], ...Object.entries(lm).flat(), "#c8c8c8"],
-				] as unknown as ExpressionSpecification,
-			},
-		},
-	];
+	// the game's glow in the kind's colour (user: they were still flat rings)
+	const colour = [
+		"case",
+		["get", "removed"],
+		meta.colours.removed,
+		["get", "locked"],
+		lm["Locked stronghold"] ?? "#966496",
+		["match", ["get", "kind"], ...Object.entries(lm).flat(), "#c8c8c8"],
+	] as unknown as ExpressionSpecification;
+	const ring = ringSymbol(
+		"landmarks",
+		["concat", RING_TINT, ["downcase", colour]] as ExpressionSpecification,
+		{ source: ATLAS, "source-layer": "landmarks" },
+		geo,
+	);
+	return [{ ...ring, layout: { ...ring.layout, visibility: visibility(on) } }];
 }
 
 /** The maps taken out of the atlas, ringed where they were. */
@@ -299,9 +310,9 @@ export function removedLayer(geo: Geo, meta: Meta, look: Look): Spec<"circle"> {
 }
 
 /** Find: the maps of the type listed, ringed. */
-export function highlightLayers(geo: Geo, meta: Meta, look: Look): LayerSpecification[] {
+export function highlightLayers(geo: Geo, look: Look): LayerSpecification[] {
 	const filter: FilterSpecification = look.highlight ? ["in", `|${look.highlight}|`, ["get", "icons"]] : NONE;
-	return findRing("highlight", { source: ATLAS, "source-layer": "maps", filter }, geo, meta);
+	return [findRing("highlight", { source: ATLAS, "source-layer": "maps", filter }, geo)];
 }
 
 /** Every layer drawn from the app's vector tiles. */
@@ -313,6 +324,6 @@ export function atlasLayers(geo: Geo, info: MapInfo, meta: Meta, look: Look): La
 		iconLayer(geo, info, look),
 		...nodeLayers(geo, meta, look),
 		...landmarkLayers(geo, meta, look),
-		...highlightLayers(geo, meta, look),
+		...highlightLayers(geo, look),
 	];
 }

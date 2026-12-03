@@ -6,23 +6,23 @@ import { sameAtlas } from "@/api/Http";
 import type { ItemInfo } from "@/domain/map/ItemInfo";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { usePlayer, useSettings, useUpdateSettings } from "@/hooks/app/UseSettings";
 import { useBookmarks } from "@/hooks/bookmarks/UseBookmarks";
+import { useClearFind } from "@/hooks/find/UseClearFind";
 import { useAdjustRoute } from "@/hooks/map/UseAdjustRoute";
 import { useLoadRouteGraph, useRouteGraph } from "@/hooks/map/UseGraph";
+import { useMapKeys } from "@/hooks/map/UseMapKeys";
 import { useMapLibre } from "@/hooks/map/UseMapLibre";
 import { useMapView } from "@/hooks/map/UseMapView";
 import { savedRoute, useRoutes } from "@/hooks/map/UseRoutes";
 import { bookmarkOf, newBookmark } from "@/logic/BookmarkOf";
 import type { Point } from "@/logic/Geo";
-import type { IconLayer3D } from "@/logic/IconLayer3D";
 import { modeCursor } from "@/logic/ModeHint";
-import type { ModelLayer3D } from "@/logic/ModelLayer3D";
 import { wasDrag } from "@/logic/map/PanGuard";
-import type { PathLayer3D } from "@/logic/PathLayer3D";
-import { pickItem } from "@/logic/Pick";
+import { pickDrawn3d } from "@/logic/map/PickDrawn";
 import { routeBetween } from "@/logic/Routes";
-import { type MapMode, useAppStore } from "@/store/AppStore";
+import { hiddenInTimelapse, type MapMode, useAppStore } from "@/store/AppStore";
 import { BiomeMenu } from "./BiomeMenu";
 import { LassoDraw } from "./draw/LassoDraw";
 import { MapMenu } from "./MapMenu";
@@ -30,12 +30,22 @@ import { RouteMenu } from "./RouteMenu";
 
 const HOVER = ["maps", "landmarks", "bookmarks", "icons", "paths"];
 
+/** A click (left or right) off the maps, on the ground, lets box select's picks go, as Esc does (user); true when
+ * there were picks. */
+export function unpick(hit: ItemInfo | null): boolean {
+	const st = useAppStore.getState();
+	if (hit?.kind === "node" || !st.boxPicked.length) return false;
+	st.setBoxPicked([]);
+	return true;
+}
+
 /** Clicks, drags and keys on the map, by mode: select, draw a city biome, add a bookmark, place a screenshot by
  * hand, set your position, link two maps for a debug mark; and the right-click menu. */
 export function MapInteraction() {
 	const map = useMapLibre();
 	const { geo, meta } = useMapView();
 	const app = useAppClient();
+	const clearFind = useClearFind();
 	const queryClient = useQueryClient();
 	const mode = useAppStore((s) => s.mode);
 	const setMode = useAppStore((s) => s.setMode);
@@ -69,21 +79,12 @@ export function MapInteraction() {
 		[app, geo, map, settings?.layers],
 	);
 
-	// tilted: what is drawn under the mouse, read back from the picture (the icon in front, then a path, then a
-	// model: a map node's pillar or a landmark's structure), else what lies on the ground there
+	// tilted: what is drawn under the mouse, read back from the picture (pickDrawn3d: the hover's pick too), else what
+	// lies on the ground there
 	const pick3d = useCallback(
 		async (e: MapMouseEvent): Promise<ItemInfo | null> => {
 			if (map.getPitch() > 1) {
-				const impl = <T,>(id: string) =>
-					(map.getLayer(id) as unknown as { implementation?: T } | undefined)?.implementation;
-				const icons = impl<IconLayer3D>("icons-3d-gl");
-				const id = icons ? await icons.pickAt(e.point.x, e.point.y) : null;
-				if (id !== null) return app.getInfo("icon", id);
-				const paths = impl<PathLayer3D>("paths-3d-gl");
-				const pid = paths ? await paths.pickAt(e.point.x, e.point.y) : null;
-				if (pid !== null) return app.getInfo("path", pid);
-				const models = impl<ModelLayer3D>("models-3d-gl");
-				const hit = models ? pickItem(await models.pickAt(e.point.x, e.point.y)) : null;
+				const hit = await pickDrawn3d(map, e.point.x, e.point.y);
 				if (hit) return app.getInfo(hit.kind, hit.id);
 			}
 			return pick(clickAt(e));
@@ -120,6 +121,7 @@ export function MapInteraction() {
 				switch (mode.kind) {
 					case "normal": {
 						const hit = await pick3d(e);
+						unpick(hit); // (and the click selects what is there, as ever)
 						select(hit);
 						if (hit) setTab("find");
 						break;
@@ -234,8 +236,8 @@ export function MapInteraction() {
 		if (mode.kind !== "ghost") drag.current = null;
 	}, [mode, routeMenu, setRouteDraft]);
 
-	// the timelapse opened: Route's menu goes (no route is made in it)
-	const replaying = useAppStore((s) => s.replay !== null);
+	// the timelapse opened: Route's menu goes (no route is made in it, and the route picked hides: the one check)
+	const replaying = useAppStore(hiddenInTimelapse);
 	useEffect(() => {
 		if (replaying) setRouteMenu(null);
 	}, [replaying]);
@@ -337,30 +339,40 @@ export function MapInteraction() {
 	}, [map, mode, atlasAt, setMode]);
 
 	// --- keys: Esc cancels, Enter places the ghost
-	useEffect(() => {
-		const onKey = async (e: KeyboardEvent) => {
-			const t = e.target as HTMLElement | null;
-			if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-			if (e.key === "Escape" && mode.kind !== "normal") {
-				setMode({ kind: "normal" }); // (what the mode left behind goes: the effect below)
-			} else if (e.key === "Escape" && useAppStore.getState().selected) {
-				// the selection's box over the map closes first (its x says Esc)
-				useAppStore.getState().select(null);
-			} else if (e.key === "Escape") {
-				// with nothing to cancel, Esc empties Find and takes its rings off the map (user: it only worked in the box)
-				useAppStore.getState().clearFind();
-			} else if (e.key === "Enter" && mode.kind === "ghost") {
-				try {
-					await app.placeByHand(mode.ghost.path, mode.centre[0], mode.centre[1]);
-					setMode({ kind: "normal" });
-				} catch (err) {
-					showError(err);
-				}
-			} else if (e.key === "0") useAppStore.getState().requestFit();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [mode, setMode, app, showError]);
+	// (the map's keys, one listener and one order: useMapKeys, KEY_ORDER; a key a dialog used isn't the map's, isMapKey:
+	// app check, after a right-click outside a dialog the Esc that closed it cleared the map too. The selected box is
+	// the map's own: its Esc closes it)
+	useMapKeys("mode", (e) => {
+		if (e.key === "Escape" && mode.kind !== "normal") {
+			setMode({ kind: "normal" }); // (what the mode left behind goes: the effect below)
+			return true;
+		}
+		if (e.key === "Enter" && mode.kind === "ghost") {
+			const { ghost, centre } = mode;
+			app
+				.placeByHand(ghost.path, centre[0], centre[1])
+				.then(() => setMode({ kind: "normal" }))
+				.catch(showError);
+			return true;
+		}
+		return false;
+	});
+	useMapKeys("map", (e) => {
+		if (e.key === "Escape") {
+			// one Esc lets every selected map go at once (user's rule): the map selected (its box), Find's results and
+			// rings (as the search box's x) and box select's picks; before, the selection went first, Find on a second
+			const s = useAppStore.getState();
+			s.select(null);
+			clearFind(); // (Find cleared the one way: a search cleared says so)
+			s.setBoxPicked([]);
+			return true;
+		}
+		if (e.key === "0") {
+			useAppStore.getState().requestFit();
+			return true;
+		}
+		return false;
+	});
 
 	// --- right click
 	useEffect(() => {
@@ -382,14 +394,15 @@ export function MapInteraction() {
 			} catch {
 				hit = null;
 			}
-			if (hit) select(hit);
+			if (unpick(hit)) return; // (the picks go; no menu)
+			// the menu only: a right-click no longer selects what it is on (user: it did both)
 			setMenu({ x: e.point.x, y: e.point.y, at, hit });
 		};
 		map.on("contextmenu", onMenu);
 		return () => {
 			map.off("contextmenu", onMenu);
 		};
-	}, [map, mode, select, clickAt, pick3d, adjustRoute, atlasAt, showError]);
+	}, [map, mode, clickAt, pick3d, adjustRoute, atlasAt, showError]);
 
 	// --- pointer over things that can be clicked
 	useEffect(() => {
@@ -441,7 +454,7 @@ export function MapInteraction() {
 		const l = lasso;
 		setLasso(null);
 		setMode({ kind: "normal" });
-		if (l && biome === null) app.log(["Biome select: cancelled, nothing changed"]).catch(() => {});
+		if (l && biome === null) logOnPage(app, ["Biome select: cancelled, nothing changed"]);
 		if (!l || biome === null) return;
 		try {
 			await app.setBiome(l.polygon, biome);
@@ -474,7 +487,7 @@ export function MapInteraction() {
 					y={routeMenu.y}
 					from={routeMenu.path[0]}
 					to={routeMenu.path[routeMenu.path.length - 1]}
-					maps={routeMenu.path.length - 1}
+					maps={new Set(routeMenu.path).size} // (the whole count, its first map too, as tracking says it: user)
 					onChoose={chooseRoute}
 				/>
 			)}

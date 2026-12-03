@@ -19,6 +19,7 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
+Element.prototype.scrollTo ??= () => {}; // (the side panel back at its top on another page)
 window.scrollTo = () => {};
 // MapLibre starts its worker from a blob URL when it loads (jsdom has none): its classes are usable in tests then
 URL.createObjectURL ??= () => "blob:test";

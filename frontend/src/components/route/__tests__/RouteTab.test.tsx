@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { RouteTab } from "@/components/route/RouteTab";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { state, types } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
 
@@ -28,15 +28,21 @@ describe("RouteTab", () => {
 		expect(screen.getByText(/Click the map you are on/)).toBeInTheDocument();
 	});
 
-	it("shows your map and goes there", async () => {
-		const { user } = renderWithApp(<RouteTab />, {
+	it("shows your map and goes there, said in the Log tab (Go there said nothing: app check)", async () => {
+		const { user, calls } = renderWithApp(<RouteTab />, {
 			"GET /api/state": withPlayer,
 			"GET /api/graph": graph,
 			"GET /api/types": types,
+			"POST /api/log": { ok: true },
 		});
 		expect(screen.getByText("map #12")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Go there" }));
 		expect(useAppStore.getState().fly).toMatchObject({ x: 440, y: 200, px: 0.5 });
+		await waitFor(() =>
+			expect(calls.filter((c) => c.path === "/api/log").map((c) => c.body)).toEqual([
+				{ lines: ["Route: went to your position"] },
+			]),
+		);
 	});
 
 	it("forgets your position (an I'm here by mistake)", async () => {
@@ -62,14 +68,15 @@ describe("RouteTab", () => {
 
 	it("a route tracked: maps left, its maps, and Stop tracking", async () => {
 		useAppStore.getState().setRoute({ path: [12, 13], message: "1 map left", at: 0 });
-		const { user } = renderWithApp(<RouteTab />, {
+		const { user, calls } = renderWithApp(<RouteTab />, {
 			"GET /api/state": withPlayer,
 			"GET /api/graph": graph,
 			"GET /api/types": types,
+			"POST /api/log": { ok: true },
 		});
 		// the progress card: its ends, its maps, how many are left (banner's #51, liked by the user)
 		expect(screen.getByText("map #12 → map #13")).toBeInTheDocument();
-		expect(screen.getByText("2 maps · 1 left")).toBeInTheDocument();
+		expect(screen.getByText("2 maps · 2 left")).toBeInTheDocument(); // (the whole count, then the ones left: user)
 		expect(screen.getByRole("progressbar", { name: "How far along the route" })).toHaveAttribute("aria-valuenow", "0");
 		await waitFor(() => expect(screen.getByRole("button", { name: /map #13/ })).toBeInTheDocument());
 		// the steps: where you are (the start), then the next map
@@ -78,6 +85,12 @@ describe("RouteTab", () => {
 		expect(steps[1]).toContain("next");
 		await user.click(screen.getByRole("button", { name: /map #13/ }));
 		expect(useAppStore.getState().fly).toMatchObject({ x: 500, y: 200 });
+		// (a map of the route flown to is said, as Go there is: app check)
+		await waitFor(() =>
+			expect(calls.filter((c) => c.path === "/api/log").map((c) => c.body)).toEqual([
+				{ lines: ["Route: went to map #13"] },
+			]),
+		);
 		await user.click(screen.getByRole("button", { name: "Stop tracking" }));
 		expect(useAppStore.getState().route).toBeNull();
 	});
@@ -96,6 +109,35 @@ describe("RouteTab", () => {
 		await user.click(await screen.findByRole("option", { name: "Breach" }));
 		await waitFor(() => expect(useAppStore.getState().route).toMatchObject({ path: [13, 12], at: 0 }));
 		expect(screen.getByRole("button", { name: "Next map" })).toBeInTheDocument();
+	});
+
+	it("while the timelapse is open its route and position controls are refused, said why (user: they'd conflict)", async () => {
+		useAppStore.getState().setRoute({ path: [12, 13], message: "1 map left", at: 0 });
+		useAppStore.setState({ replay: { plan: {} as never, pos: 0, playing: false, recording: false } });
+		const { user, calls } = renderWithApp(<RouteTab />, {
+			"GET /api/state": withPlayer,
+			"GET /api/graph": graph,
+			"GET /api/types": types,
+		});
+		await waitFor(() => expect(screen.getByRole("button", { name: /map #13/ })).toBeInTheDocument());
+		const controls = [
+			screen.getByRole("button", { name: "Set my position" }),
+			screen.getByRole("button", { name: "Go there" }),
+			screen.getByRole("button", { name: "Forget my position" }),
+			screen.getByRole("combobox", { name: "Route to the nearest" }),
+			screen.getByRole("button", { name: "Next map" }),
+			screen.getByRole("button", { name: "Stop tracking" }),
+			screen.getByRole("button", { name: /map #13/ }),
+		];
+		for (const c of controls) {
+			expect(c).toHaveAttribute("aria-disabled", "true");
+			expect(c).toHaveAttribute("title", TIMELAPSE_OPEN);
+			await user.click(c);
+		}
+		expect(screen.queryByRole("option")).toBeNull(); // (the nearest's list stays closed)
+		expect(useAppStore.getState()).toMatchObject({ error: TIMELAPSE_OPEN, mode: { kind: "normal" }, fly: null });
+		expect(useAppStore.getState().route).toMatchObject({ path: [12, 13], at: 0 }); // (kept for after)
+		expect(calls.some((c) => c.path === "/api/settings")).toBe(false);
 	});
 
 	it("Next map moves your position on with the route (user: you are here follows it)", async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMapLibre } from "@/hooks/map/UseMapLibre";
 import { useMapView } from "@/hooks/map/UseMapView";
+import { FLY_SPEED } from "@/logic/map/Flight";
 import { useAppStore } from "@/store/AppStore";
 
 /** Moves the map when asked (Find, lists, Fit) and remembers where it is (kept when the map is made again). */
@@ -40,12 +41,16 @@ export function MapCamera() {
 		// with a box over the map's top (the Re-check's changes), the spot goes in the middle of what is left below it
 		const top = map.getContainer().getBoundingClientRect().top;
 		const below = fly.clearTop ? Math.max(0, fly.clearTop - top) / 2 : 0;
-		map.flyTo({
-			center: geo.toLngLat(fly.x, fly.y),
-			zoom: Math.min(zoom, info.maxzoom),
-			speed: 1.6,
-			...(below ? { offset: [0, below] as [number, number] } : {}),
-		});
+		// (its tag on the flight's events: the tour's drum follows its own flight, not a drag or another one)
+		map.flyTo(
+			{
+				center: geo.toLngLat(fly.x, fly.y),
+				zoom: Math.min(zoom, info.maxzoom),
+				speed: FLY_SPEED,
+				...(below ? { offset: [0, below] as [number, number] } : {}),
+			},
+			{ flyTag: fly.tag },
+		);
 	}, [map, geo, info, fly]);
 
 	// an area (a saved route): its corners in the view; the room round it is in the box already (routeBox). Carried

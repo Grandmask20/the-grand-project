@@ -23,7 +23,7 @@ export function ChoicesDialog({ q, onAnswer }: { q: Question; onAnswer: (picked:
 	// a change's spot goes below the box, not under it, marked with Find's cross (a map it adds isn't drawn yet)
 	const go = (it: ChoiceItem) => {
 		setGoto([it.x, it.y]);
-		flyTo(it.x, it.y, 0.6, box.current?.getBoundingClientRect().bottom);
+		flyTo(it.x, it.y, 0.6, { clearTop: box.current?.getBoundingClientRect().bottom });
 	};
 	const apply = () => {
 		setGoto(null);

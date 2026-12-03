@@ -1,55 +1,85 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAppClient } from "@/hooks/app/UseAppClient";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useSources } from "@/hooks/find/UseSources";
+import { type ShotRow, screenshotGroups, sourcesTitle } from "@/logic/ScreenshotGroups";
 import { useAppStore } from "@/store/AppStore";
 import { cn } from "@/utils/Cn";
 
-/** The screenshots that show a spot, best view first, the spot circled on the one picked. */
+/** The screenshots that show a spot, best view first, the spot circled on the one picked. Of a map, two lists (user's
+ * split): those that show it clearly, then the rest of its area with why; it opens on the first clear one. */
 export function SourcesDialog() {
 	const app = useAppClient();
 	const spot = useAppStore((s) => s.sources);
 	const close = useAppStore((s) => s.showSources);
 	const sources = useSources(spot);
-	const [k, setK] = useState(0);
+	// the screenshot picked, by its name: kept when a new model moves it to the other list (by its place in the lists,
+	// another one showed without a click: CodeRabbit); none, the first, for another spot
+	const [picked, setPicked] = useState<string | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: back to the first screenshot for another spot
-	useEffect(() => setK(0), [spot]);
+	useEffect(() => setPicked(null), [spot]);
 
 	if (!spot) return null;
-	const list = sources.data ?? [];
-	const shot = list[k];
+	const title = sourcesTitle(spot);
+	const groups = screenshotGroups(sources.data ?? [], spot.map !== null);
+	const order = groups.flatMap((g) => g.rows);
+	// (none picked, or gone: the first shown, a clear one of a map when it has one)
+	const shown = order.find((r) => r.shot.name === picked) ?? order[0];
+	const shot = shown?.shot;
+	const pick = (r: ShotRow) => {
+		if (r.shot.name === shot?.name) return; // (the one shown: nothing changes, no line; app check)
+		setPicked(r.shot.name);
+		logOnPage(app, [`${title}: showed ${r.shot.name}${r.why ? ` (${r.why})` : ""}`]);
+	};
 	return (
 		<Dialog open onOpenChange={(open) => !open && close(null)}>
-			<DialogContent className="h-[80vh] sm:max-w-6xl">
+			<DialogContent className="h-[80vh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-6xl">
 				<DialogHeader>
-					<DialogTitle>
-						Screenshots of {spot[0].toFixed(0)}, {spot[1].toFixed(0)}
-					</DialogTitle>
+					<DialogTitle>{title}</DialogTitle>
 				</DialogHeader>
-				{sources.isSuccess && !list.length && <p className="text-muted-foreground">No screenshot covers that spot.</p>}
+				{sources.isSuccess && !order.length && <p className="text-muted-foreground">No screenshot covers that spot.</p>}
 				{sources.isError && (
 					<p className="text-destructive">
 						The screenshots could not be listed: {sources.error instanceof Error ? sources.error.message : "error"}
 					</p>
 				)}
-				{list.length > 0 && (
+				{order.length > 0 && (
 					<div className="flex min-h-0 flex-1 gap-3">
-						<ul className="w-48 shrink-0 overflow-y-auto rounded border text-sm">
-							{list.map((s, i) => (
-								<li key={s.name}>
-									<button
-										type="button"
-										className={cn(
-											"w-full truncate px-2 py-1 text-left hover:bg-accent",
-											i === k && "bg-accent text-gold",
-										)}
-										onClick={() => setK(i)}
-									>
-										{s.name}
-									</button>
-								</li>
+						<div className="w-72 shrink-0 overflow-y-auto rounded border text-sm">
+							{groups.map((g) => (
+								<section key={g.title} aria-label={g.title}>
+									<div className="poe-list-head">
+										<span>{g.title}</span>
+										<b>{g.rows.length}</b>
+									</div>
+									<div className="poe-sep poe-sep-magic" />
+									<ul>
+										{!g.rows.length && <li className="px-2 py-1 text-muted-foreground">none</li>}
+										{g.rows.map((r) => {
+											const on = r.shot.name === shot?.name;
+											return (
+												<li key={r.shot.name}>
+													<button
+														type="button"
+														className={cn(
+															"flex w-full items-center gap-1.5 px-2 py-1 text-left hover:bg-accent",
+															r.why && "text-muted-foreground",
+															on && "bg-accent text-gold",
+														)}
+														title={r.why ? `${r.shot.name} (${r.why})` : r.shot.name}
+														onClick={() => pick(r)}
+													>
+														<span className="min-w-0 flex-1 truncate">{r.shot.name}</span>
+														{r.why && <span className="shrink-0 text-[11px] text-muted-foreground">{r.why}</span>}
+													</button>
+												</li>
+											);
+										})}
+									</ul>
+								</section>
 							))}
-						</ul>
+						</div>
 						<div className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded bg-black">
 							{shot && !shot.exists && <p className="text-muted-foreground">missing file: {shot.name}</p>}
 							{shot?.exists && (

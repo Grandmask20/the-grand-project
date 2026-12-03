@@ -22,7 +22,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Meta, ReplaySettings } from "@/domain/app/Meta";
 import { useAppClient } from "@/hooks/app/UseAppClient";
+import { logOnPage } from "@/hooks/app/UsePageLog";
 import { useGeo } from "@/hooks/map/UseGeo";
+import { useCloseTimelapse } from "@/hooks/replay/UseCloseTimelapse";
 import { useFrames } from "@/hooks/replay/UseFrames";
 import { cameraTarget, counts, ease, stepFrom, stepsPerSecond } from "@/logic/Replay";
 import {
@@ -48,6 +50,7 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 	const replay = useAppStore((s) => s.replay);
 	const patch = useAppStore((s) => s.patchReplay);
 	const setReplay = useAppStore((s) => s.setReplay);
+	const close = useCloseTimelapse(); // (a recording and an export end with it: below)
 	const showError = useAppStore((s) => s.showError);
 	const map = useAppStore((s) => s.map);
 	const frames = useFrames(!!replay);
@@ -116,8 +119,11 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 		map.jumpTo({ center: geo.toLngLat(cx + (tx - cx) * k, cy + (ty - cy) * k), zoom: cz + (tz - cz) * k });
 	}
 
-	const seek = (p: number) => {
+	// `said`: a step button's line in the Log tab when it moves the timelapse (they said nothing: app check); the
+	// timeline's own moves say none, only that it was clicked and let go (user: "not how it was moved")
+	const seek = (p: number, said?: string) => {
 		if (exporting.current) return; // (a seek moved the export's frames)
+		if (said && p !== useAppStore.getState().replay?.pos) logOnPage(app, [said]);
 		patch({ pos: p, playing: false });
 		moveCamera(p, 1);
 	};
@@ -256,11 +262,6 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 		moveCamera(0, 1);
 	};
 
-	const close = async () => {
-		setReplay(null); // (a recording and an export end with it: above)
-		await app.closeReplay().catch(showError);
-	};
-
 	const sel = (label: string, key: keyof ReplaySettings, values: string[], disabled = false) => (
 		<div className="flex items-center gap-1.5 text-xs">
 			<span className="text-muted-foreground">{label}</span>
@@ -306,7 +307,7 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 					aria-label="To the start"
 					title="To the start"
 					disabled={busy}
-					onClick={() => seek(0)}
+					onClick={() => seek(0, "Timelapse went to the start")}
 				>
 					<SkipBackIcon />
 				</Button>
@@ -316,7 +317,7 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 					aria-label="Step back"
 					title="Step back"
 					disabled={busy}
-					onClick={() => seek(stepFrom(pos, -1, plan))}
+					onClick={() => seek(stepFrom(pos, -1, plan), "Timelapse stepped back")}
 				>
 					<StepBackIcon />
 				</Button>
@@ -329,7 +330,7 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 					aria-label="Step forward"
 					title="Step forward"
 					disabled={busy}
-					onClick={() => seek(stepFrom(pos, 1, plan))}
+					onClick={() => seek(stepFrom(pos, 1, plan), "Timelapse stepped forward")}
 				>
 					<StepForwardIcon />
 				</Button>
@@ -339,7 +340,7 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 					aria-label="To the end"
 					title="To the end"
 					disabled={busy}
-					onClick={() => seek(plan.n_steps)}
+					onClick={() => seek(plan.n_steps, "Timelapse went to the end")}
 				>
 					<SkipForwardIcon />
 				</Button>
@@ -386,7 +387,14 @@ export function ReplayPanel({ meta }: { meta: Meta }) {
 					<XIcon />
 				</Button>
 			</div>
-			<Timeline plan={plan} pos={pos} sessions={meta.colours.sessions} onSeek={seek} />
+			<Timeline
+				plan={plan}
+				pos={pos}
+				sessions={meta.colours.sessions}
+				onSeek={seek}
+				// (held and let go in the Log tab, not how it moved: user)
+				onHold={(held) => logOnPage(app, [held ? "Timelapse timeline clicked" : "Timelapse timeline let go"])}
+			/>
 			<div className="flex flex-wrap items-center gap-3">
 				{sel("order", "type", meta.replay.types)}
 				{sel("reveal", "reveal", meta.replay.reveals, st.type === "by time")}

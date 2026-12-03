@@ -22,7 +22,7 @@ export function RouteProgress({ path, at, bare = false }: { path: number[]; at: 
 			)}
 			<span className="text-xs text-muted-foreground">
 				{bare && `${ends} · `}
-				{plural(maps, "map")} · {left > 0 ? `${left} left` : "last map"}
+				{plural(maps, "map")} · {left > 1 ? `${left} left` : "last map"}
 			</span>
 			<span
 				className="mt-1 block h-1.5 overflow-hidden rounded bg-border"

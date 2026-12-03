@@ -1,5 +1,6 @@
 import type { Graph } from "@/domain/map/Graph";
 import type { Point } from "./Geo";
+import type { MapLandmark } from "./MapRarity";
 
 /** The maps of a route shown that get a ring: every map but the first (your position's marker is there), or the first
  * alone while the route's last map is being picked (user: nothing showed until the second map). */
@@ -53,6 +54,9 @@ export class RouteGraph {
 	private readonly pos = new Map<number, Point>();
 	private readonly icons = new Map<number, string[]>();
 	private readonly states = new Map<number, string>();
+	private readonly counts = new Map<number, number>();
+	private readonly marks = new Map<number, MapLandmark>();
+	private readonly paths = new Map<number, [number, number]>();
 	private readonly lines = new Map<string, Point[]>();
 
 	constructor(graph: Graph) {
@@ -61,12 +65,15 @@ export class RouteGraph {
 			this.pos.set(n.id, [n.x, n.y]);
 			this.icons.set(n.id, n.icons);
 			this.states.set(n.id, n.state ?? "");
+			this.counts.set(n.id, n.count ?? n.icons.length);
+			if (n.landmark) this.marks.set(n.id, n.landmark);
 		}
 		for (const e of graph.edges) {
 			if (e.a === e.b || !this.adj.has(e.a) || !this.adj.has(e.b)) continue;
 			this.adj.get(e.a)?.push(e.b);
 			this.adj.get(e.b)?.push(e.a);
 			if (e.line) this.lines.set(`${e.a}-${e.b}`, e.line);
+			if (e.id !== undefined) this.paths.set(e.id, [e.a, e.b]);
 		}
 	}
 
@@ -76,6 +83,31 @@ export class RouteGraph {
 
 	at(id: number): Point | undefined {
 		return this.pos.get(id);
+	}
+
+	/** The maps a path joins straight to this one. */
+	neighbours(id: number): number[] {
+		return this.adj.get(id) ?? [];
+	}
+
+	/** Every map and where it is. */
+	positions(): [number, Point][] {
+		return [...this.pos];
+	}
+
+	/** The maps a path (by its id) joins, or undefined (not shown). */
+	pathEnds(id: number): [number, number] | undefined {
+		return this.paths.get(id);
+	}
+
+	/** How many icons a map has, each one (its rarity). */
+	countOf(id: number): number {
+		return this.counts.get(id) ?? 0;
+	}
+
+	/** The landmark a map carries (its kind), or undefined. */
+	landmarkOf(id: number): MapLandmark | undefined {
+		return this.marks.get(id);
 	}
 
 	iconsOf(id: number): string[] {

@@ -53,7 +53,7 @@ export function SelectionLayers() {
 	);
 	const mark = useMemo(() => (goto ? collection([point(geo.toLngLat(goto[0], goto[1]))]) : EMPTY), [geo, goto]);
 	const [pathSpec, ringSpec] = useMemo(() => selectionLayers(geo, meta, ringOn), [geo, meta, ringOn]);
-	const hitSpecs = useMemo(() => hitLayers(geo, meta), [geo, meta]);
+	const hitSpecs = useMemo(() => hitLayers(geo), [geo]);
 
 	return (
 		<>

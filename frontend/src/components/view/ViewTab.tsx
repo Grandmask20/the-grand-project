@@ -10,7 +10,7 @@ import { useMeta } from "@/hooks/app/UseMeta";
 import { usePreviewSettings, useSettings, useUpdateSettings } from "@/hooks/app/UseSettings";
 import { useFrames } from "@/hooks/replay/UseFrames";
 import { cityColours, landmarkColours, styleColour } from "@/logic/Colours";
-import { useAppStore } from "@/store/AppStore";
+import { PAGE_NAMES, useAppStore } from "@/store/AppStore";
 import { ColourSwatch } from "./ColourSwatch";
 import { RevealWhileUsed, useHoldWhileOpen } from "./RevealWhileUsed";
 import { SettingSlider } from "./SettingSlider";
@@ -135,8 +135,8 @@ export function ViewTab() {
 		<PagePicker
 			label="View settings"
 			pages={[
-				["2d", "Map settings"],
-				["3d", "3D view settings"],
+				["2d", PAGE_NAMES["2d"]],
+				["3d", PAGE_NAMES["3d"]],
 			]}
 			value={page}
 			onChange={setPage}

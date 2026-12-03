@@ -44,7 +44,7 @@ export function createAppClient(http: Http) {
 		answer: (id: number, yes: boolean, picked?: string[]) =>
 			http.send<Ok>("POST", `/api/questions/${id}`, picked ? { yes, picked } : { yes }),
 		quit: () => http.send<Ok>("POST", "/api/quit"),
-		log: (lines: string[]) => http.send<Ok>("POST", "/api/log", { lines }),
+		log: (lines: string[], opts?: { keepalive?: boolean }) => http.send<Ok>("POST", "/api/log", { lines }, opts),
 		eventsUrl: () => http.url("/api/events"),
 
 		// atlases
@@ -109,7 +109,9 @@ export function createAppClient(http: Http) {
 		search: (q: string) => http.get<SearchResult>("/api/search", { q }),
 		getTypes: () => http.get<TypeList>("/api/types"),
 		listType: (type: string) => http.get<{ results: ResultRow[] }>("/api/list", { type }),
-		getSources: (x: number, y: number) => http.get<SourceShot[]>("/api/sources", { x, y }),
+		// (map: those of that map, which show it clearly: its own spot is taken)
+		getSources: (x: number, y: number, map: number | null = null) =>
+			http.get<SourceShot[]>("/api/sources", map === null ? { x, y } : { x, y, map }),
 		screenshotUrl: (name: string, w = 0) => http.url(`/api/screenshot/${encodeURIComponent(name)}`, { w }),
 		// a small picture of the ground around a spot (Find's rows): g the atlas it is for (the app sends none for
 		// another), v the map image's version (the browser keeps it a year)
@@ -162,6 +164,8 @@ export function createAppClient(http: Http) {
 		},
 		openReplay: () => http.send<ReplayPlan>("POST", "/api/replay/open"),
 		closeReplay: () => http.send<Ok>("POST", "/api/replay/close"),
+		/** The timelapse the app has open, null when none (a page loaded meanwhile brings it back: useTimelapseBack). */
+		getReplay: () => http.get<ReplayPlan | null>("/api/replay"),
 		setReplay: (change: Partial<ReplaySettings>) => http.send<ReplayPlan>("PATCH", "/api/replay", change),
 		getFog: () => http.get<ReplayFog>("/api/replay/fog"),
 	};

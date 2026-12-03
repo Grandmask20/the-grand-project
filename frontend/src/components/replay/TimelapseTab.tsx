@@ -1,5 +1,7 @@
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useAppState } from "@/hooks/app/UseAppState";
+import { inTimelapseOrder } from "@/hooks/replay/TimelapseOrder";
+import { closeTimelapseNow } from "@/hooks/replay/UseCloseTimelapse";
 import { useAppStore } from "@/store/AppStore";
 
 /**
@@ -16,19 +18,18 @@ export function TimelapseTab() {
 	if (!state?.atlas?.shots) return null;
 	const open = !!replay;
 
-	const toggle = async () => {
-		if (useAppStore.getState().replay) {
-			setReplay(null);
-			await app.closeReplay().catch(showError);
-			return;
-		}
-		try {
-			const plan = await app.openReplay();
-			setReplay({ plan, pos: plan.n_steps, playing: false, recording: false });
-		} catch (e) {
-			showError(e);
-		}
-	};
+	// (in the timelapse's order: a click while its last action waits on the app is carried out after it, open or
+	// closed by then; a second close sent meanwhile cleared a timelapse opened after it: CodeRabbit)
+	const toggle = () =>
+		inTimelapseOrder(async () => {
+			if (useAppStore.getState().replay) return void (await closeTimelapseNow(app));
+			try {
+				const plan = await app.openReplay();
+				setReplay({ plan, pos: plan.n_steps, playing: false, recording: false });
+			} catch (e) {
+				showError(e);
+			}
+		}, undefined);
 
 	return (
 		// (placed by its own box: the tab group's styles keep it relative)

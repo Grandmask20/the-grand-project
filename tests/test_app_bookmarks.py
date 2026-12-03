@@ -112,7 +112,8 @@ def test_a_bookmark_keeps_its_id_when_another_is_deleted(opened):
     first = s.add_bookmark(pts[1][0], pts[1][1], "first")
     second = s.add_bookmark(pts[2][0], pts[2][1], "second")
     s.delete_bookmarks([first])
-    assert s.info("bookmark", second)["name"] == "second"
+    d = s.info("bookmark", second)  # (on a map: the map's details, its bookmark with them)
+    assert d["kind"] == "node" and d["bookmark_of"]["id"] == second and d["bookmark_of"]["name"] == "second"
     s.edit_bookmark(second, "renamed", "Boss", "")
     third = s.add_bookmark(pts[3][0], pts[3][1], "third")
     assert third not in (first, second)  # a deleted bookmark's id isn't given again
@@ -140,6 +141,7 @@ def test_an_atlas_from_before_gets_ids_and_a_map_carries_its_bookmark(opened):
         "colour": "",
         "icon": "",
         "plain": False,
+        "hidden": False,
     }  # (and its look: an edit from the map keeps it)
     assert i >= 0
 
@@ -208,6 +210,28 @@ def test_a_saved_routes_maps_change_with_a_branch(opened):
 
 
 LOGGED = "Route route1 changed: map #1 to map #2, 2 maps, 1 branch"
+
+
+def logged(s, text: str) -> bool:
+    """Whether one of the last Log tab lines says `text`."""
+    return any(line.endswith(text) for line in list(s.events.log_lines)[-3:])
+
+
+def test_every_bookmark_change_made_through_the_page_writes_a_log_line(opened):
+    """Editing, moving, hiding and deleting a bookmark wrote no Log tab line (user's rule: any change made through an
+    input is logged)."""
+    s, _path, pts = opened
+    i = s.add_bookmark(pts[1][0], pts[1][1], "boss", "G")
+    s.edit_bookmark(i, "big boss", "G", "")
+    assert logged(s, "bookmark 'boss' edited, now 'big boss'")
+    s.move_bookmarks([i], "H")
+    assert logged(s, "moved 1 bookmark(s) to group 'H'")
+    s.toggle_bookmark(i)
+    assert logged(s, "bookmark 'big boss' hidden on the map")
+    s.toggle_bookmark(i)
+    assert logged(s, "bookmark 'big boss' shown on the map")
+    s.delete_bookmarks([i])
+    assert logged(s, "deleted bookmark(s): 'big boss'")
 
 
 def test_folded_groups_are_kept_per_atlas_and_follow_a_rename(opened):
@@ -325,3 +349,43 @@ def test_a_click_finds_a_pin_where_it_is_drawn(opened):
     # on the map node: the pin covers its map
     s.settings.setdefault("style", {})["bookmark_at"] = "map node"
     assert s.pick(x, y, 1.0) == ("bookmark", i)
+
+
+def test_a_bookmark_asked_for_is_the_one_its_map_shows(opened):
+    """Two bookmarks near one map: each, clicked, shows the map with itself (it was looked up again by place, and the
+    other one's box came up: self review)."""
+    s, _path, _pts = opened
+    v = next(k for k, n in enumerate(s.V["nodes"]) if n.get("status") != "removed")
+    x, y = s.V["nodes"][v]["x"], s.V["nodes"][v]["y"]
+    a = s.add_bookmark(x - 20, y, "a")
+    b = s.add_bookmark(x + 20, y, "b")
+    for i in (a, b):
+        d = s.info("bookmark", i)
+        assert (d["kind"], d["id"], d["bookmark_of"]["id"]) == ("node", v, i)
+    assert s.info("node", v)["bookmark"] in (a, b)  # (the map itself: one of them)
+    assert s.bookmark_maps()[a] == s.bookmark_maps()[b] == v
+
+
+def test_the_bookmark_list_names_each_ones_map(opened):
+    """The page's hover tip and box select ask the server's rule ("map"), not one of their own."""
+    s, _path, _pts = opened
+    v = next(k for k, n in enumerate(s.V["nodes"]) if n.get("status") != "removed")
+    x, y = s.V["nodes"][v]["x"], s.V["nodes"][v]["y"]
+    on = s.add_bookmark(x + 5, y, "on it")
+    away = s.add_bookmark(x + 10_000, y + 10_000, "away")
+    items = {b["id"]: b for g in s.bookmarks_payload()["groups"] for b in g["items"]}
+    assert items[on]["map"] == v
+    assert "map" not in items[away]  # a pin on its own
+    assert s.info("node", v)["bookmark"] == on
+
+
+def test_a_bookmark_on_no_map_is_itself_where_it_is(opened):
+    """No map, landmark or icon at its spot: its details are the bookmark's own, there, and say whether it is hidden
+    (its box's Hide / Show bookmark: user, its box was a map's, empty)."""
+    s, _path, _pts = opened
+    i = s.add_bookmark(10_000, 10_000, "fari", "Fog", "past the river")
+    d = s.info("bookmark", i)
+    assert (d["kind"], d["id"], d["x"], d["y"]) == ("bookmark", i, 10_000, 10_000)
+    assert (d["name"], d["group"], d["note"], d["hidden"]) == ("fari", "Fog", "past the river", False)
+    s.toggle_bookmark(i)
+    assert s.info("bookmark", i)["hidden"] is True

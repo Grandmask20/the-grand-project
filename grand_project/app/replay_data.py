@@ -27,6 +27,7 @@ from .constants import (
     REPLAY_SESSION_COLS,
     REPLAY_TINT_ALPHA,
     REPLAY_TYPES,
+    TIMELAPSE_VIEW_ONLY,
 )
 from .icons import bgr_hex
 
@@ -209,7 +210,16 @@ class ReplayMixin:
         return (buf.tobytes(), [x0, y0, x0 + W * cell, y0 + H * cell]) if ok else None
 
     # ------------------------------------------------------------------ the replay
-    @atlas_edit
+    def timelapse_open(self) -> bool:
+        """Whether the timelapse is in view: it only shows the atlas then (user: a view only mode)."""
+        return getattr(self, "_replay_on", False)
+
+    def edit_refused(self) -> str | None:
+        """Why an atlas edit can't run now (atlas_edit asks): the timelapse in view, which no edit may change (user;
+        work queued meanwhile waits for it to close: the adding worker). None when it can."""
+        return TIMELAPSE_VIEW_ONLY if self.timelapse_open() else None
+
+    @atlas_edit(in_view=True)
     def replay_open(self) -> dict:
         """Open the replay: work out its plan; the map's tiles then carry each item's step.
 
@@ -217,29 +227,74 @@ class ReplayMixin:
             replay_payload().
 
         Raises:
-            ValueError: With no screenshots.
+            ValueError: With no screenshots, or while work changes the atlas (it would change in view: user).
         """
         if not self.atlas or not self.atlas.frames:
             raise ValueError("no screenshots to replay")
-        self._replay_on = True
-        self._replan()
+        # the check and the claim in one step, no job admitted between them (one queued then started and changed the
+        # atlas in view: CodeRabbit); a job queued after it waits in the worker until it is closed
+        with self._admit:
+            if self.working():
+                raise ValueError("wait until the screenshots being added are done")
+            # (queued too: one waiting for adding started just as the timelapse opened, was refused and dropped,
+            # CodeRabbit; it waits for one queued as for one running)
+            if self.seams_running() or self.seams_waiting():
+                raise ValueError("wait until Fix seams is done")
+            self._replay_on = True
+        try:
+            self._replan()
+        except Exception:
+            # (claimed before its plan is worked out: one whose plan failed stayed claimed, refusing every edit with no
+            # timelapse on the page to close)
+            self._replay_drop()
+            raise
         p = self._plan
         st = self.replay_settings()
         self.events.log(f"timelapse: {p.n_steps} steps ({st['type']}, {st['per_step']} per step, reveal by "
                         f"{st['reveal']}) over {len(self.atlas.frames)} screenshots")  # fmt: skip
         return self.replay_payload()
 
+    @atlas_edit(in_view=True)
     def replay_close(self) -> None:
-        """Close the replay (the map shows everything again: the tab goes back to the plain tiles)."""
-        if getattr(self, "_replay_on", False):
-            self._replay_on = False
-            self._plan = None
-            self._replay_steps = None
-            self._source_sync("replay")
-            self._vector_steps = None
-            self._scene3d_steps = None
+        """Close the replay (the map shows everything again: the tab goes back to the plain tiles).
 
-    @atlas_edit
+        Like every change, it belongs to the atlas it was made for (user): a close the page made for an atlas no longer
+        open is refused (StaleAtlas), checked under the lock with the close itself. The switch closed that atlas's
+        timelapse already; one open now is the new atlas's (it was closed by a late close for the atlas before).
+        """
+        if getattr(self, "_replay_on", False):
+            self._replay_drop()
+
+    def _replay_drop(self) -> None:
+        """Let the timelapse go (closed, or its plan failed as it opened): edits run again, the map's tiles go back to
+        the plain ones. Called under the session lock."""
+        self._replay_on = False
+        self._plan = None
+        self._replay_steps = None
+        self._source_sync("replay")
+        self._vector_steps = None
+        self._scene3d_steps = None
+
+    def replay_now(self) -> dict | None:
+        """The open timelapse's plan, None when none is open: a page loaded while one is open (reloaded, or crashed,
+        with it open) brings it back (user). Opening another atlas closes it, so one open is the open atlas's (the
+        server checks the answer's atlas as it does the state's: get_replay).
+
+        The session lock is taken only while one is open: no job holds it then (jobs wait for the timelapse to close),
+        so the read waits only for an open, a close or a settings change under way and never reads half of one (a page
+        loaded while it opened was told none was open, the app then in timelapse mode with none on the page; one loaded
+        while it closed got an error: CodeRabbit). With none open it isn't taken (a job may hold it for long); an open
+        claims the timelapse first thing under it.
+
+        Returns:
+            replay_payload() while a timelapse is open, else None.
+        """
+        if not self.timelapse_open():
+            return None
+        with self._lock:
+            return self.replay_payload() if self.timelapse_open() else None
+
+    @atlas_edit(in_view=True)
     def set_replay_settings(self, changes: dict) -> dict:
         """Change replay settings; the plan is worked out again when it depends on them.
 
@@ -252,6 +307,10 @@ class ReplayMixin:
         clean = {k: v for k, v in changes.items() if k in REPLAY_DEFAULTS}
         self.settings.setdefault("replay", {}).update(clean)
         self.save_settings()
+        if clean:  # (said as every settings change is, in the Log tab: user's rule; they wrote no line)
+            from .session import settings_change_text  # (session builds on this mixin: imported when used)
+
+            self.events.log(f"Timelapse changed: {settings_change_text({'replay': clean}, set())}")
         if getattr(self, "_replay_on", False) and {"type", "per_step", "reveal"} & set(clean):
             self._replan()
         return self.replay_payload() if getattr(self, "_replay_on", False) else {"settings": self.replay_settings()}
@@ -313,7 +372,8 @@ class ReplayMixin:
         Returns:
             {"settings", "n_steps", "kind", "area" (reveal by area), "step_of" (per screenshot), "ticks",
             "step_time" (labels), "step_session", "real", "frame" (sweep frame) and "step_key" (grow camera),
-            "maps_at" (maps revealed by each step, cumulative), "bounds"}.
+            "maps_at" (maps revealed by each step, cumulative), "node_step" (the step each map is revealed at, as its
+            tiles carry it: the hover lights only those revealed, user's rule, one source), "bounds"}.
         """
         plan = self._plan
         st = self.replay_settings()
@@ -352,6 +412,7 @@ class ReplayMixin:
             "ticks": [int(t) for t in plan.ticks],
             "step_time": [R.session_label(t) if t is not None else "" for t in plan.step_time],
             "step_session": step_session,
+            "node_step": np.round(ns, 3).tolist(),
             "real": took,
             "real_seconds": real,
             "frame": None

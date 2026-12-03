@@ -161,7 +161,6 @@ describe("AtlasLayers", () => {
 	it("rings a type found, and nothing without one", () => {
 		const found = layers(look({ highlight: "Boss" }));
 		expect(found.highlight.filter).toEqual(["in", "|Boss|", ["get", "icons"]]);
-		expect(found["highlight-edge"].filter).toEqual(found.highlight.filter);
 		expect(layers(look()).highlight.filter).toEqual(NONE);
 	});
 

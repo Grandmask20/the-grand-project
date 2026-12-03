@@ -61,10 +61,17 @@
 	--poe-unique: #e0823a;
 	/* an unlit tab's text, dimmer (its flat brown is in its picture: tools/poe_art.py) */
 	--tab-text-dim: #efd9a2;
+	/* the game's font (Fontin), as its own windows write: the tabs, the headers, the buttons, the tips (font-game) */
+	--game-font: "Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+	/* the map's headers' heights (the item tooltips' two-line and one-line headers): the details beside a box start
+	   under them */
+	--hdr-two: 54px;
+	--hdr-one: 34px;
 }
 
 @theme inline {
 	--font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-game: var(--game-font);
 	--font-mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
 	--radius-sm: calc(var(--radius) - 2px);
 	--radius-md: var(--radius);
@@ -224,7 +231,7 @@
 	border-radius: 0;
 	background: none;
 	color: var(--tab-text-dim);
-	font-family: "Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+	font-family: var(--game-font);
 	font-size: 0.82rem;
 	white-space: nowrap;
 	/* (a dark underlay first: the writing stands off the textured brown) */
@@ -239,10 +246,10 @@
 .poe-tab + .poe-tab {
 	margin-left: calc(var(--row) * -2);
 }
-.poe-tab:hover:not(:disabled):not([data-on]):not([data-state="active"]) {
+.poe-tab:hover:not(:disabled, [aria-disabled="true"]):not([data-on]):not([data-state="active"]) {
 	filter: brightness(1.15);
 }
-.poe-tab:disabled {
+.poe-tab:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.45;
 	cursor: default;
 }
@@ -291,7 +298,7 @@
 	height: 17px;
 	background: url("../assets/poe/buttonexpandnormal.png") center / contain no-repeat;
 }
-[data-slot="select-trigger"]:hover .poe-drop {
+[data-slot="select-trigger"]:hover:not([aria-disabled="true"]) .poe-drop {
 	background-image: url("../assets/poe/buttonexpandhover.png");
 }
 [data-slot="select-trigger"][data-state="open"] .poe-drop {
@@ -342,8 +349,8 @@ input[type="checkbox"] {
 input[type="checkbox"]:checked {
 	background-image: url("../assets/poe/checkboxsquarechecked.png");
 }
-.poe-check:hover:not(:disabled),
-input[type="checkbox"]:hover:not(:disabled) {
+.poe-check:hover:not(:disabled, [aria-disabled="true"]),
+input[type="checkbox"]:hover:not(:disabled, [aria-disabled="true"]) {
 	filter: brightness(1.2);
 }
 
@@ -363,7 +370,7 @@ input[type="checkbox"]:hover:not(:disabled) {
 		url("../assets/poe/itemsheaderuniquesinglelineright.png") right center / auto 100% no-repeat border-box,
 		url("../assets/poe/itemsheaderuniquesinglelinemiddle.png") center / calc(100% - 66px) 100% no-repeat border-box;
 	color: var(--poe-unique);
-	font-family: "Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+	font-family: var(--game-font);
 	font-size: 1rem;
 	font-variant: small-caps;
 	letter-spacing: 0.02em;
@@ -389,7 +396,7 @@ input[type="checkbox"]:hover:not(:disabled) {
 		var(--btn-r) right center / auto 100% no-repeat border-box,
 		var(--btn-m) center / calc(100% - 2 * var(--btn-cap) + 2px) 100% no-repeat border-box;
 	color: #f1dfb0;
-	font-family: "Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+	font-family: var(--game-font);
 	font-variant: small-caps;
 	font-weight: 500;
 	letter-spacing: 0.02em;
@@ -408,12 +415,12 @@ input[type="checkbox"]:hover:not(:disabled) {
 	--btn-m: url("../assets/poe/buttongenericnormalmiddle.png");
 	--btn-r: url("../assets/poe/buttongenericnormalright.png");
 }
-.poe-btn:hover:not(:disabled) {
+.poe-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongenerichoverleft.png");
 	--btn-m: url("../assets/poe/buttongenerichovermiddle.png");
 	--btn-r: url("../assets/poe/buttongenerichoverright.png");
 }
-.poe-btn:active:not(:disabled) {
+.poe-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongenericpressedleft.png");
 	--btn-m: url("../assets/poe/buttongenericpressedmiddle.png");
 	--btn-r: url("../assets/poe/buttongenericpressedright.png");
@@ -423,12 +430,12 @@ input[type="checkbox"]:hover:not(:disabled) {
 	--btn-m: url("../assets/poe/buttongreennormalmiddle.png");
 	--btn-r: url("../assets/poe/buttongreennormalright.png");
 }
-.poe-btn.poe-btn-green:hover:not(:disabled) {
+.poe-btn.poe-btn-green:hover:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongreenhoverleft.png");
 	--btn-m: url("../assets/poe/buttongreenhovermiddle.png");
 	--btn-r: url("../assets/poe/buttongreenhoverright.png");
 }
-.poe-btn.poe-btn-green:active:not(:disabled) {
+.poe-btn.poe-btn-green:active:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttongreenpressedleft.png");
 	--btn-m: url("../assets/poe/buttongreenpressedmiddle.png");
 	--btn-r: url("../assets/poe/buttongreenpressedright.png");
@@ -438,18 +445,26 @@ input[type="checkbox"]:hover:not(:disabled) {
 	--btn-m: url("../assets/poe/buttonrednormalmiddle.png");
 	--btn-r: url("../assets/poe/buttonrednormalright.png");
 }
-.poe-btn.poe-btn-red:hover:not(:disabled) {
+.poe-btn.poe-btn-red:hover:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttonredhoverleft.png");
 	--btn-m: url("../assets/poe/buttonredhovermiddle.png");
 	--btn-r: url("../assets/poe/buttonredhoverright.png");
 }
-.poe-btn.poe-btn-red:active:not(:disabled) {
+.poe-btn.poe-btn-red:active:not(:disabled, [aria-disabled="true"]) {
 	--btn-l: url("../assets/poe/buttonredpressedleft.png");
 	--btn-m: url("../assets/poe/buttonredpressedmiddle.png");
 	--btn-r: url("../assets/poe/buttonredpressedright.png");
 }
-.poe-btn:disabled {
+.poe-btn:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.45;
+}
+/* a disabled control and a refused one (refusedControl: reachable, its reason as its tip) look the same, whatever
+   button it is: the game's buttons above, a dropdown's box, a plain row (the Route tab's map rows stayed lit; disabled
+   ones were 0.5 with a no-go cursor, refused ones 0.45 with the arrow: app check). Unlayered, as the game's buttons
+   are: it outweighs a component's own disabled look */
+button:is(:disabled, [aria-disabled="true"]) {
+	opacity: 0.45;
+	cursor: default;
 }
 .poe-btn:focus-visible {
 	outline: 2px solid var(--ring);
@@ -466,10 +481,10 @@ input[type="checkbox"]:hover:not(:disabled) {
 .poe-icon-btn {
 	--ibtn: url("../assets/poe/fouriconbuttonnormal.png");
 }
-.poe-icon-btn:hover:not(:disabled) {
+.poe-icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonhover.png");
 }
-.poe-icon-btn:active:not(:disabled) {
+.poe-icon-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonpressed.png");
 }
 /* keyboard focus shown (the reskin took the focus ring off icon buttons, ghost ones too: CodeRabbit) */
@@ -477,7 +492,7 @@ input[type="checkbox"]:hover:not(:disabled) {
 	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
-.poe-icon-btn:disabled {
+.poe-icon-btn:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.45;
 }
 /* an icon alone on a long button's colour: the game's square framed button in that colour */
@@ -489,19 +504,19 @@ input[type="checkbox"]:hover:not(:disabled) {
 .poe-btn-green.poe-icon-btn {
 	--ibtn: url("../assets/poe/fouriconbuttongreennormal.png");
 }
-.poe-btn-green.poe-icon-btn:hover:not(:disabled) {
+.poe-btn-green.poe-icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttongreenhover.png");
 }
 .poe-btn-red.poe-icon-btn {
 	--ibtn: url("../assets/poe/fouriconbuttonrednormal.png");
 }
-.poe-btn-red.poe-icon-btn:hover:not(:disabled) {
+.poe-btn-red.poe-icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonredhover.png");
 }
-.poe-btn-green.poe-icon-btn:active:not(:disabled) {
+.poe-btn-green.poe-icon-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttongreenpressed.png");
 }
-.poe-btn-red.poe-icon-btn:active:not(:disabled) {
+.poe-btn-red.poe-icon-btn:active:not(:disabled, [aria-disabled="true"]) {
 	--ibtn: url("../assets/poe/fouriconbuttonredpressed.png");
 }
 
@@ -523,12 +538,154 @@ button[data-state="open"] .poe-hamburger {
 .poe-close {
 	width: 24px;
 	height: 24px;
-	background: url("../assets/poe/optionsclosebutton.png") center / contain no-repeat;
+	/* the game's red round close button with three spikes, right, top and left (user: less spiky; tools.poe_art close) */
+	background: url("../assets/poe/buttonclosethree.png") center / contain no-repeat;
 	opacity: 0.9;
 }
 .poe-close:hover {
 	opacity: 1;
 	filter: brightness(1.2);
+}
+
+/* the map's tooltip and selected box (user's design, from the game's item tooltips): a two-line item header by the
+   map's rarity, its two ends and the middle stretched between them (tools.poe_art tooltip; the ends are 104 x 119), the
+   text in the game's font and the rarity's colour; under it a body in the stash frame's sides and bottom */
+.poe-hdr {
+	--hdr-h: var(--hdr-two);
+	--hdr-cap: calc(var(--hdr-h) * 104 / 119);
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	height: var(--hdr-h);
+	padding: 0 calc(var(--hdr-cap) - 2px);
+	background:
+		var(--hdr-l) left center / auto 100% no-repeat,
+		var(--hdr-r) right center / auto 100% no-repeat,
+		var(--hdr-m) center / calc(100% - 2 * var(--hdr-cap) + 2px) 100% no-repeat;
+	color: var(--hdr-c);
+	font-family: var(--game-font);
+	font-size: 18px;
+	font-variant: small-caps;
+	line-height: 1.12;
+	text-align: center;
+	white-space: nowrap;
+	text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+}
+.poe-hdr .poe-hdr-sub {
+	font-size: 17px;
+}
+/* the one-line white header (the details beside the selected box, items other than maps): ends 71 x 74 */
+.poe-hdr.poe-hdr-one {
+	--hdr-h: var(--hdr-one);
+	--hdr-cap: calc(var(--hdr-h) * 71 / 74);
+	--hdr-l: url("../assets/poe/itemsheaderwhiteleft.png");
+	--hdr-m: url("../assets/poe/itemsheaderwhitemiddle.png");
+	--hdr-r: url("../assets/poe/itemsheaderwhiteright.png");
+	--hdr-c: #c8c8c8;
+	font-size: 17px;
+}
+.poe-hdr-normal {
+	--hdr-l: url("../assets/poe/itemsheaderdoublenormalleft.png");
+	--hdr-m: url("../assets/poe/itemsheaderdoublenormalmiddle.png");
+	--hdr-r: url("../assets/poe/itemsheaderdoublenormalright.png");
+	--hdr-c: #c8c8c8;
+}
+.poe-hdr-magic {
+	--hdr-l: url("../assets/poe/itemsheaderdoublemagicleft.png");
+	--hdr-m: url("../assets/poe/itemsheaderdoublemagicmiddle.png");
+	--hdr-r: url("../assets/poe/itemsheaderdoublemagicright.png");
+	--hdr-c: #8888ff;
+}
+.poe-hdr-rare {
+	--hdr-l: url("../assets/poe/itemsheaderrareleft.png");
+	--hdr-m: url("../assets/poe/itemsheaderraremiddle.png");
+	--hdr-r: url("../assets/poe/itemsheaderrareright.png");
+	--hdr-c: #ffff77;
+}
+.poe-hdr-unique {
+	--hdr-l: url("../assets/poe/itemsheaderuniqueleft.png");
+	--hdr-m: url("../assets/poe/itemsheaderuniquemiddle.png");
+	--hdr-r: url("../assets/poe/itemsheaderuniqueright.png");
+	--hdr-c: #af6025;
+}
+.poe-hdr-runic {
+	--hdr-l: url("../assets/poe/runicitemsheaderrareleft.png");
+	--hdr-m: url("../assets/poe/runicitemsheaderraremiddle.png");
+	--hdr-r: url("../assets/poe/runicitemsheaderrareright.png");
+	--hdr-c: #a9d4ff;
+}
+/* the abyss symbol in a header's ends (a map with an Abyss icon: user) */
+.poe-hdr-emb {
+	position: absolute;
+	top: 50%;
+	width: 26px;
+	height: 26px;
+	transform: translateY(-50%);
+	filter: drop-shadow(0 0 3px #6dff3a);
+}
+/* the body: the stash frame on its sides and bottom (its top drawn 0 high, so its corners don't stretch down the
+   sides: the light notch under the header's ends, user) */
+.poe-tip-body {
+	border: 7px solid transparent;
+	border-top-width: 0;
+	border-image: url("../assets/poe/stashframe9.png") 16 / 0 7px 7px 7px / 0 stretch;
+	background: rgb(0 0 0 / 0.9);
+	padding: 6px 17px 9px;
+	font-family: var(--game-font);
+	font-size: 16px;
+	text-align: center;
+}
+/* a property line (grey label, white value) and a map's icon line (the game's blue mod text) */
+.poe-prop {
+	color: #7f7f7f;
+	font-size: 15px;
+}
+.poe-prop b {
+	color: #ffffff;
+	font-weight: 400;
+}
+.poe-mod {
+	color: #8888ff;
+}
+/* the separator between a tooltip's parts, in the rarity's colour */
+.poe-sep {
+	height: 5px;
+	width: 82%;
+	margin: 4px auto;
+	background: url("../assets/poe/itemsseparatorwhite.png") center / 100% 100% no-repeat;
+}
+.poe-sep-magic,
+.poe-sep-runic {
+	background-image: url("../assets/poe/itemsseparatormagic.png");
+}
+.poe-sep-rare {
+	background-image: url("../assets/poe/itemsseparatorrare.png");
+}
+.poe-sep-unique {
+	background-image: url("../assets/poe/itemsseparatorunique.png");
+}
+/* a list's heading in a window (the Screenshots window's "Shows the map clearly"): the game's small capitals in gold, its
+   count in white at the right, a separator under it (user's pick from the mock-ups) */
+.poe-list-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 7px 8px 0;
+	color: var(--gold);
+	font-family: var(--game-font);
+	font-size: 14px;
+	font-variant: small-caps;
+	letter-spacing: 0.02em;
+}
+.poe-list-head b {
+	color: #ffffff;
+	font-weight: 400;
+}
+.poe-list-head + .poe-sep {
+	width: 92%;
+	margin: 3px auto 4px;
 }
 
 /* the game's text border (its atlas altar's), round dialogs and boxes: one frame image in nine parts */
@@ -606,13 +763,13 @@ button[data-state="open"] .poe-hamburger {
 /* the side panel: the game's stash panel frame (its gold line and dark band, one picture in nine parts) round the
    dark grain of its unavailable tab, which covers the panel from the top (user's mix) */
 .poe-panel {
-	border: 10px solid transparent;
-	border-image: url("../assets/poe/stashframe9.png") 16 / 10px / 0 stretch;
+	--panel-ring: 10px; /* the frame's ring as drawn (its picture's is 16 px) */
+	border: var(--panel-ring) solid transparent;
+	border-image: url("../assets/poe/stashframe9.png") 16 / var(--panel-ring) / 0 stretch;
 	background: var(--panel-colour) var(--panel-art) center top / cover no-repeat;
 }
 .poe-panel.poe-panel-sm {
-	border-width: 7px;
-	border-image-width: 7px;
+	--panel-ring: 7px;
 }
 /* bars (the top bar, the status bar) and cover screens on the same dark grain, without the frame */
 .poe-grain {
@@ -641,7 +798,7 @@ button[data-state="open"] .poe-hamburger {
 	height: 9px;
 	background: url("../assets/poe/droparrow.png") center / contain no-repeat;
 }
-button:hover:not(:disabled) > .poe-droparrow {
+button:hover:not(:disabled, [aria-disabled="true"]) > .poe-droparrow {
 	filter: brightness(1.25);
 }
 /* on/off settings: the game's options menu toggle (user's screenshot), a ring, filled when on */
@@ -657,10 +814,120 @@ button:hover:not(:disabled) > .poe-droparrow {
 .poe-toggle[data-state="checked"] {
 	background-image: url("../assets/poe/toggleon.png");
 }
-.poe-toggle:hover:not(:disabled) {
+.poe-toggle:hover:not(:disabled, [aria-disabled="true"]) {
 	filter: brightness(1.2);
 }
 .poe-toggle:focus-visible {
 	outline: none;
 	filter: brightness(1.2) drop-shadow(0 0 2px rgb(255 237 175 / 0.75));
+}
+
+/* the bookmark tour (user's design, nine rounds of mock-ups; tools.poe_art tour): a panel of three parts above the
+   keystone header holding the drum of stops. The panel is one grid, so the rows line up across its parts (user): the
+   name's and "Between maps"' baselines, and Play's and the "Whole tour" box's edges. Columns: clock | seam | name |
+   seam | words | boxes; rows: the clock's top, the first row, a gap, the second row. The seams' numbers are
+   tools.poe_art's (tourart.json, art px of the frame's ring slice), set on the panel by the page: --seam-slice, -line,
+   -ornament, -top, -bottom; --seam-px is a slice px as the ring is drawn */
+.poe-tour-panel {
+	--pad-top: 9px;
+	--pad-bottom: 8px;
+	--seam-px: calc(var(--panel-ring) / var(--seam-slice));
+	--seam-w: calc(var(--seam-ornament) * var(--seam-px));
+	display: inline-grid;
+	grid-template-columns: auto var(--seam-w) auto var(--seam-w) auto auto;
+	grid-template-rows: auto auto 6px 30px;
+	column-gap: 14px;
+	padding: var(--pad-top) 24px var(--pad-bottom) 14px;
+	position: relative;
+}
+.poe-tour-text {
+	font-family: var(--game-font);
+	font-variant: small-caps;
+	letter-spacing: 0.02em;
+	text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+	white-space: nowrap;
+}
+/* the lines between the parts: the panel frame's side (its gold line and dark seams) from the top border's gold line
+   to the bottom one's (out through the panel's padding and ring), the frame corner's ornament and its mirror where it
+   meets the top border (user's sketch; the border's band runs up to the line either side) */
+.poe-tour-seam {
+	grid-row: 1 / -1;
+	align-self: stretch;
+	position: relative;
+	margin: calc(var(--seam-top) * var(--seam-px) - var(--pad-top) - var(--panel-ring)) 0
+		calc(var(--seam-bottom) * var(--seam-px) - var(--pad-bottom) - var(--panel-ring));
+	background: url("../assets/poe/tourseam.png") center top / calc(var(--seam-line) * var(--seam-px))
+		var(--panel-ring) repeat-y;
+}
+.poe-tour-seam::before {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: calc(-1 * var(--seam-top) * var(--seam-px));
+	width: var(--seam-w);
+	height: var(--panel-ring);
+	transform: translateX(-50%);
+	background: url("../assets/poe/tourseamtop.png") center / 100% 100% no-repeat;
+}
+/* the times' boxes: the page's number box, the unit inside it and not typed (user) */
+.poe-tour-box {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 3px;
+	height: 30px;
+	min-width: 78px;
+	padding: 0 2px;
+	font-size: 15px;
+	color: #f2ead8;
+}
+.poe-tour-box input {
+	width: 3.2em;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: right;
+	appearance: textfield;
+}
+.poe-tour-box input::-webkit-inner-spin-button,
+.poe-tour-box input::-webkit-outer-spin-button {
+	appearance: none;
+	margin: 0;
+}
+.poe-tour-box:focus-within {
+	filter: brightness(1.35);
+}
+/* the keystone passive header (user's pick): its ends (--tour-cap wide, set by the page) and the middle stretched
+   between them, under their inner edges */
+.poe-tour-header {
+	position: relative;
+	overflow: hidden;
+	height: var(--tour-h);
+	background:
+		url("../assets/poe/keystonepassiveheaderleft.png") left center / auto 100% no-repeat,
+		url("../assets/poe/keystonepassiveheaderright.png") right center / auto 100% no-repeat,
+		url("../assets/poe/keystonepassiveheadermiddle.png") center / calc(100% - 2 * var(--tour-cap) + 4px) 100%
+		no-repeat;
+}
+.poe-tour-arrow {
+	position: absolute;
+	z-index: 6;
+	filter: drop-shadow(0 1px 3px #000);
+}
+.poe-tour-arrow:hover {
+	filter: drop-shadow(0 1px 3px #000) brightness(1.2);
+}
+.poe-tour-arrow img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+}
+/* keyboard focus on the arrows and the side stops (the clip and their turn hide an outline's corners: a glow) */
+.poe-tour-arrow:focus-visible,
+.poe-tour-stop:focus-visible {
+	outline: none;
+	filter: brightness(1.2) drop-shadow(0 0 3px rgb(255 237 175 / 0.85));
 }

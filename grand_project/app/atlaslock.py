@@ -137,13 +137,21 @@ def atlas_switch(fn: Callable) -> Callable:
     return run
 
 
-def atlas_edit(fn: Callable) -> Callable:
+def atlas_edit(fn: Callable | None = None, *, in_view: bool = False) -> Callable:
     """Mark a session method as an atlas edit: it runs under the session lock, so a page change meant for another
-    atlas is refused before it touches anything (AtlasLock), and it can't run while a job saves the same atlas."""
+    atlas is refused before it touches anything (AtlasLock), and it can't run while a job saves the same atlas. It is
+    refused too while the session says no edit may run (edit_refused: the timelapse in view, user), unless `in_view`:
+    it only changes how things look, or queues work that runs once the timelapse is closed."""
 
-    @functools.wraps(fn)
-    def run(self, *args, **kwargs):
-        with self._lock:
-            return fn(self, *args, **kwargs)
+    def wrap(fn: Callable) -> Callable:
+        @functools.wraps(fn)
+        def run(self, *args, **kwargs):
+            with self._lock:
+                why = None if in_view else getattr(self, "edit_refused", lambda: None)()
+                if why:
+                    raise ValueError(why)
+                return fn(self, *args, **kwargs)
 
-    return run
+        return run
+
+    return wrap(fn) if fn is not None else wrap

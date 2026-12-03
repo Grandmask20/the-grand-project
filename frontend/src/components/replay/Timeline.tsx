@@ -9,13 +9,22 @@ export function Timeline({
 	pos,
 	sessions,
 	onSeek,
+	onHold,
 }: {
 	plan: ReplayPlan;
 	pos: number;
 	sessions: string[];
 	onSeek: (pos: number) => void;
+	/** Held down (true) or let go (false): the Log tab says that, not each move (user). */
+	onHold?: (held: boolean) => void;
 }) {
 	const box = useRef<HTMLDivElement>(null);
+	const holding = useRef(false);
+	const hold = (held: boolean) => {
+		if (holding.current === held) return; // (a cancel after a let go: once)
+		holding.current = held;
+		onHold?.(held);
+	};
 	const n = Math.max(1, plan.n_steps);
 	const colour = (k: number) => sessions[k % Math.max(1, sessions.length)] ?? "#888";
 
@@ -45,8 +54,11 @@ export function Timeline({
 			className="relative h-7 cursor-pointer select-none"
 			onPointerDown={(e) => {
 				(e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+				hold(true);
 				seek(e.clientX);
 			}}
+			onPointerUp={() => hold(false)}
+			onPointerCancel={() => hold(false)}
 			onPointerMove={(e) => {
 				if (e.buttons & 1) seek(e.clientX);
 			}}

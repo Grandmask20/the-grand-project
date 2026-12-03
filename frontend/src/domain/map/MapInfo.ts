@@ -22,5 +22,7 @@ export interface MapInfo {
 	model_version: number;
 	filter_version: number;
 	/** The icon pictures: px, atlas units across, smallest px drawn, and their art version (in their URLs). */
-	sprite: { size: number; units: number; min_px: number; art?: string };
+	/** rooms: in each icon style, the types whose picture is set in their own ring, which reaches past the plain one,
+	 * and how far (drawn that much bigger); the app asks its drawing, style by style. */
+	sprite: { size: number; units: number; min_px: number; art?: string; rooms?: Record<string, Record<string, number>> };
 }
