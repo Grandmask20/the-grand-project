@@ -42,6 +42,15 @@ def test_screenshots_of_one_look_share_its_state():
     assert S.fit_path([["blue", "blue", "green"]]) == (["blue"], 1)
 
 
+@pytest.mark.parametrize(("later", "one_look"), [(100.9, True), (101.1, False)])
+def test_a_look_is_a_whole_second_also_with_fractional_times(later, one_look):
+    atlas = core.Atlas()
+    atlas.frames = [{"name": "a", "taken": 100.2}, {"name": "b", "taken": later}]
+    looks = S._looks(atlas)
+    assert (looks["a"][0] == looks["b"][0]) is one_look
+    assert looks["b"][2] == later  # the time itself is kept
+
+
 # ---------------------------------------------------------------- a whole atlas
 NAMES = ["2694490_20261121200833_1", "2694490_20261121200834_1", "2694490_20261121202535_1"]
 

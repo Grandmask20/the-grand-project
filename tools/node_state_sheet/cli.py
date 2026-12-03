@@ -9,7 +9,7 @@ from grand_project.detect import constants as DK
 
 from . import constants as K
 from .decider import freeze, score
-from .labels import save
+from .labels import read_proposals, save
 from .sheets import draw_master, sheet
 
 
@@ -50,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "sheet":
         return sheet(a.folder, out, a.shots, a.every)
     if a.cmd == "master":
+        read_proposals(a.folder, out)  # refuses another folder's sheets
         draw_master(out)
         return 0
     return save(a.folder, out)

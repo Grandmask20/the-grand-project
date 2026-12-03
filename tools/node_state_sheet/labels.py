@@ -48,13 +48,23 @@ def holds_corrections(path: Path) -> bool:
     return Path(path).exists() and bool(read_corrections(path))
 
 
+def read_proposals(folder: Path, out: Path) -> dict[str, dict]:
+    """The proposals of the sheets in out (id -> shot, x, y, state, excluded?).
+
+    Raises:
+        SystemExit: The sheets are of another folder (two folders of one name share the default out).
+    """
+    data = json.loads((out / "proposals.json").read_text(encoding="utf-8"))
+    if Path(data["folder"]).resolve() != Path(folder).resolve():
+        raise SystemExit(f"the sheets in {out} are of {data['folder']}, not {folder}")
+    return data["proposals"]
+
+
 def save(folder: Path, out: Path) -> int:
     """Apply a sheet's corrections.txt to its proposals and write the folder's states.json (replacing the
-    screenshots of this sheet; unsure proposals nobody corrected are left out)."""
-    data = json.loads((out / "proposals.json").read_text(encoding="utf-8"))
-    if Path(data["folder"]).resolve() != Path(folder).resolve():  # two folders of one name share the default out
-        raise SystemExit(f"the sheets in {out} are of {data['folder']}, not {folder}")
-    proposals = data["proposals"]
+    screenshots of this sheet; unsure proposals nobody corrected are left out). A crop excluded in states.json stays
+    excluded, also when its state is corrected: only editing states.json takes that back."""
+    proposals = read_proposals(folder, out)
     fixes = read_corrections(out / "corrections.txt")
     unknown = sorted(set(fixes) - set(proposals))
     if unknown:
@@ -69,7 +79,7 @@ def save(folder: Path, out: Path) -> int:
             unsure += sid not in fixes
             continue
         entry = {"x": p["x"], "y": p["y"], "state": state}
-        if excluded:
+        if excluded or p.get("excluded"):
             entry["excluded"] = True  # labelled, but never fitted nor scored: what shows there isn't the map node
         states[p["shot"]].append(entry)
     target = Path(folder) / DK.NODE_STATE_TRUTH

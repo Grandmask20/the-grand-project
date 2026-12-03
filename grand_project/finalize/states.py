@@ -77,14 +77,15 @@ def fit_path(groups: list[list[str]], red_ok: bool = True) -> tuple[list[str], i
 
 
 def _looks(atlas) -> dict[str, tuple]:
-    """Screenshot name -> (look key, order): screenshots taken in the same second are one look; ones with no time
-    are each a look of their own, after the screenshot placed before them (core.time_order)."""
+    """Screenshot name -> (look key, order, time): screenshots taken in the same second are one look (file times
+    have fractions); ones with no time are each a look of their own, after the screenshot placed before them
+    (core.time_order)."""
     times = [core.capture_time(f) for f in atlas.frames]
     order = core.time_order(times)
     out = {}
     for rank, i in enumerate(order):
         f, t = atlas.frames[i], times[i]
-        out[f["name"]] = (t if t is not None else ("untimed", rank), rank, t)
+        out[f["name"]] = (math.floor(t) if t is not None else ("untimed", rank), rank, t)
     return out
 
 

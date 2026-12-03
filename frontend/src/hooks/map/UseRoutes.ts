@@ -77,9 +77,14 @@ export function useRoutes() {
 	const routeFromNearest = useCallback(
 		(node: number) => {
 			if (refused()) return;
-			if (graph) show(routeFromNearestBlue(graph, node));
+			// said, not dropped: the click would otherwise do nothing
+			if (!graph) {
+				setRoute({ path: [], message: "The maps are still loading: try again in a moment." });
+				return;
+			}
+			show(routeFromNearestBlue(graph, node));
 		},
-		[graph, show, refused],
+		[graph, show, refused, setRoute],
 	);
 
 	const clear = useCallback(() => {

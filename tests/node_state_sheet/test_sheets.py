@@ -68,3 +68,37 @@ def test_new_sheets_never_take_corrections_meant_for_the_sheets_there(folders, t
         T.main(["sheet", str(a), "--out", str(out)])
     (out / "corrections.txt").write_text("# checked, nothing wrong\n")
     assert T.main(["sheet", str(a), "--out", str(out)]) == 0
+
+
+@pytest.mark.parametrize("correction", ["", "S2 grey\n"])
+def test_an_excluded_map_node_stays_excluded_through_new_sheets(folders, tmp_path, correction):
+    a, _b = folders
+    states = json.loads((a / DK.NODE_STATE_TRUTH).read_text())
+    states[min(states)][1]["excluded"] = True  # S2
+    (a / DK.NODE_STATE_TRUTH).write_text(json.dumps(states))
+    out = tmp_path / "sheet"
+    assert T.main(["sheet", str(a), "--out", str(out)]) == 0
+    (out / "corrections.txt").write_text(correction)
+    assert T.main(["save", str(a), "--out", str(out)]) == 0
+    saved = T.read_states(a)[min(states)]
+    assert [s.get("excluded", False) for s in saved] == [False, True, False, False]
+    assert saved[1]["state"] == ("grey" if correction else "green")
+
+
+def test_a_sheet_without_map_nodes_leaves_no_master_sheet(folders, tmp_path):
+    a, _b = folders
+    out = tmp_path / "sheet"
+    assert T.main(["sheet", str(a), "--out", str(out)]) == 0
+    assert (out / "master_sheet.png").exists()
+    assert T.main(["sheet", str(a), "--shots", "none_such", "--out", str(out)]) == 0
+    assert not (out / "master_sheet.png").exists()
+    assert T.main(["master", str(a), "--out", str(out)]) == 0
+    assert not (out / "master_sheet.png").exists()
+
+
+def test_the_master_sheet_is_not_drawn_for_another_folder(folders, tmp_path):
+    a, b = folders
+    out = tmp_path / "sheet"
+    assert T.main(["sheet", str(a), "--out", str(out)]) == 0
+    with pytest.raises(SystemExit, match="are of"):
+        T.main(["master", str(b), "--out", str(out)])

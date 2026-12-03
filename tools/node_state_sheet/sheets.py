@@ -35,16 +35,17 @@ def _truth_maps(folder: Path) -> dict:
     return {}
 
 
-def _positions(path: Path, img: np.ndarray, known: dict, truth: dict) -> list[tuple[float, float, str | None]]:
-    """Where a screenshot's map nodes are, with their checked state when states.json has them: from states.json, else
-    the folder's truth.json maps, else the detector (its map nodes that are not hidden)."""
+def _positions(path: Path, img: np.ndarray, known: dict, truth: dict) -> list[tuple[float, float, str | None, bool]]:
+    """Where a screenshot's map nodes are, with their checked state and whether they are excluded when states.json has
+    them: from states.json, else the folder's truth.json maps, else the detector (its map nodes that are not
+    hidden)."""
     if path.name in known:
-        return [(s["x"], s["y"], s["state"]) for s in known[path.name]]
+        return [(s["x"], s["y"], s["state"], bool(s.get("excluded"))) for s in known[path.name]]
     if path.name in truth:
-        return [(x, y, None) for x, y in truth[path.name]]
+        return [(x, y, None, False) for x, y in truth[path.name]]
     from grand_project.detect import detect
 
-    return [(n["x"], n["y"], None) for n in detect(img)["nodes"] if not n.get("hidden")]
+    return [(n["x"], n["y"], None, False) for n in detect(img)["nodes"] if not n.get("hidden")]
 
 
 def _tile(crop: np.ndarray | None, lines: list[tuple[str, tuple]], frame: tuple | None = None) -> np.ndarray:
@@ -91,13 +92,15 @@ def sheet(folder: Path, out: Path, shots: list[str], every: int) -> int:
         img = core.read_screenshot(path)
         if img is None:
             continue
-        for x, y, state in _positions(path, img, known, truth):
+        for x, y, state, excluded in _positions(path, img, known, truth):
             if icon_refs.crop(img, x, y) is None:
                 continue
             if state is None:
                 state = node_states.name_state(img, x, y, decider)[0]
             sid = f"S{len(proposals) + 1}"
             proposals[sid] = {"shot": path.name, "x": round(float(x), 1), "y": round(float(y), 1), "state": state}
+            if excluded:
+                proposals[sid]["excluded"] = True  # save keeps it
             tiles[state].append(_tile(icon_refs.crop(img, x, y, K.SHEET_CROP), [(sid, (255, 255, 255))]))
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("sheet_*.png"):
@@ -115,20 +118,24 @@ def sheet(folder: Path, out: Path, shots: list[str], every: int) -> int:
         f"{len(proposals)} map nodes of {len(paths)} screenshots -> {out}: "
         + ", ".join(f"{k} {v}" for k, v in counts.items())
     )
-    if proposals:
-        draw_master(out)
+    draw_master(out)
     return 0
 
 
-def draw_master(out: Path) -> Path:
+def draw_master(out: Path) -> Path | None:
     """Draw master_sheet.png: every crop of a sheet by id, framed in its state after corrections.txt (MASTER_COLOURS),
     "proposed>corrected" in yellow under a crop the corrections changed ("excl" when it is excluded).
 
     Returns:
-        The master sheet's path.
+        The master sheet's path, or None without any crop (an older master sheet is removed).
     """
     data = json.loads((out / "proposals.json").read_text(encoding="utf-8"))
     folder, fixes = Path(data["folder"]), read_corrections(out / "corrections.txt")
+    target = out / "master_sheet.png"
+    if not data["proposals"]:
+        target.unlink(missing_ok=True)
+        print(f"no crops on the sheets in {out}: no master sheet")
+        return None
     images, tiles = {}, []
     for sid, p in sorted(data["proposals"].items(), key=lambda kv: int(kv[0][1:])):
         if p["shot"] not in images:
@@ -139,11 +146,11 @@ def draw_master(out: Path) -> Path:
         if sid in fixes:
             state, excluded = fixes[sid]
             final = state or "none"
+            excluded = state is not None and (excluded or p.get("excluded", False))
             note = (f"{proposed}>{final}" + (" excl" if excluded else ""), K.MASTER_CORRECTED)
         else:
-            final, note = proposed, (proposed, (200, 200, 200))
+            final, note = proposed, (proposed + (" excl" if p.get("excluded") else ""), (200, 200, 200))
         tiles.append(_tile(crop, [(sid, (255, 255, 255)), note], K.MASTER_COLOURS[final]))
-    target = out / "master_sheet.png"
     core.write_png(target, _grid(tiles, K.MASTER_PER_ROW))
     print(f"master sheet of {len(tiles)} crops -> {target}")
     return target
