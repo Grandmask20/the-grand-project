@@ -150,8 +150,8 @@ def extract_frame(image_path: Path, cache_dir: Path) -> core.Frame:
     if img is None:
         raise ValueError(f"{image_path.name} is not a readable image (damaged or not fully written)")
     r = atlas_detect.detect(img)
-    book = atlas_detect.state_pictures()  # the names and their stamp from one set of pictures
-    states = atlas_detect.name_states(img, r["nodes"], book)  # named apart from finding: new pictures re-name it
+    decider = atlas_detect.state_decider()  # the names and their stamp from one decider
+    states = atlas_detect.name_states(img, r["nodes"], decider)  # named apart from finding: a new decider re-names it
     data = {
         "name": image_path.stem,
         "path": str(image_path.resolve()),
@@ -177,7 +177,7 @@ def extract_frame(image_path: Path, cache_dir: Path) -> core.Frame:
             }
             for n, state in zip(r["nodes"], states, strict=True)
         ],
-        "states_from": book["stamp"],
+        "states_from": decider["stamp"],
         "edges": [
             {"a": int(e["a"]), "b": int(e["b"]), "conf": float(e["conf"]), "status": e["status"], "line": e["line"]}
             for e in r["edges"]

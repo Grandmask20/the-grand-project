@@ -21,3 +21,5 @@ e2e-run/
 htmlcov/
 coverage.xml
 The Grand Project.lnk
+# the map node state sheets' pictures (python -m tools.node_state_sheet sheet / master draws them again)
+atlas_test_data/map_state_change/node_state_sheets/**/*.png

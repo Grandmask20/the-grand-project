@@ -281,31 +281,47 @@ CITY_TRAIN_C = 0.05  # logistic regularisation: few cities, many features
 CITY_OFF_SHIFTS = [(0, -8), (0, -5), (0, 5), (0, 8), (-6, 0), (6, 0)]
 
 
-# map node states (detect/node_states.py), named like icons: the map finder finds the map node, the nearest
-# stored picture of its middle names the state, so new pictures never change what is found (finding vs naming)
+# map node states (detect/node_states.py). Finding vs naming: the map finder finds the map node, a small decider
+# names its state from the colours of its middle, so a new decider never changes what is found.
+# Chosen 2026-12-03 over the picture namer it replaced (457 stored pictures and a grey / blue decider): on 1,713
+# hand-checked map nodes it never learned from (leave-one-folder-out and held-out screenshots) 3 wrong, 0 unsure where
+# the pictures had 8 wrong, 2 unsure; 0.48 ms per map node, not 5.5
 NODE_STATES = ("grey", "blue", "green", "red")  # unreachable, can be pathed to, cleared, failed (cities and halls)
-NODE_STATES_FILE = rc_paths.ref("node_states.npz")  # the pictures (tools/node_state_sheet.py freeze)
-NODE_STATE_MAX_DIST = 0.40  # 1 - correlation to the nearest picture; further away the state is unsure (None)
-# a map node may only take a state one of whose pictures has a brightest quarter this close in colour (Lab a/b units,
-# icon_refs.bright_colour): blue glows at about (-5, -18), green at (-38, +38), grey near (0, 0)
-NODE_STATE_COLOUR_TOL = 12.0
-# ... and glows as much: the share of the pixels within NODE_STATE_GLOW_R px of the middle in each glow's colour band
-# (OpenCV HSV: hue ranges, min saturation, min value). The pattern match removes a crop's average colour, so a
-# grey map node in another light matched blue pictures; on the map_state_change screenshots (each folder named by
-# the other two's pictures) this check took grey-called-blue from 4 to 1 of 1,238, NODE_STATE_GLOW_TOL 0.04-0.08
-# all alike, 0.12 worse. Blue map nodes there had a blue share of 0.18-0.41 (5-95%), grey ones mostly 0
-NODE_STATE_GLOW_R = 10
+NODE_STATES_FILE = rc_paths.ref("node_states.npz")  # the decider's arrays (python -m tools.node_state_sheet freeze)
+# glow colour bands (OpenCV HSV: hue ranges, min saturation, min value): a pixel glows in a colour when all three fit
 NODE_STATE_GLOW_BANDS = {
     "blue": (((95, 130),), 60, 110),
     "green": (((40, 85),), 90, 90),
     "red": (((0, 8), (172, 180)), 120, 90),
 }
-NODE_STATE_GLOW_TOL = 0.08  # largest difference in any glow's share to the nearest picture of the state
-NODE_STATE_PICTURES = 100  # pictures kept per state when freezing: states weigh alike, naming stays quick
-NODE_STATE_TRUTH = "states.json"  # hand-checked states next to a folder's screenshots (tools/node_state_sheet.py)
-# the folders the pictures come from; never TRUTH_SETS' screenshots, which score the namer (python -m
-# grand_project.detect score) and so must stay unseen
-NODE_STATE_SETS = [TESTS / "map_state_change" / part for part in ("pre-change", "post-change", "single-map")]
+# the rings the colours are measured in (px from the middle of the 34 px crop): the glow's core, the whole middle,
+# the node's inner and outer rim (an Expedition map's spikes), the ground. Measured 2026-12-02 on 1,892 grey / blue
+# map nodes: the blue share of the middle alone (< 5 px) tells them apart at 99.0%, the 8-11 px ring at 91%, the
+# ground at 64%, so each ring is a feature of its own (one disc would mix the glow with water, snow and spikes)
+NODE_STATE_RINGS = ((0, 3), (0, 5), (5, 8), (8, 11), (12, 16))
+# centring: the given middle can be a few px off. The glow is the brightest round blob there: the strongest response
+# of a difference of Gaussians (sigmas in px) on the crop's brightness within NODE_STATE_CENTRE_REACH px, looked for in
+# a crop NODE_STATE_CENTRE_PAD px wider on each side. Without it the decider had 1 more error of 1,713 (V4g) and
+# today's namer 3 more (V0 vs V1b)
+NODE_STATE_CENTRE_SIGMAS = (2.0, 5.0)
+NODE_STATE_CENTRE_REACH = 4
+NODE_STATE_CENTRE_PAD = 6
+NODE_STATE_C = 1.0  # the logistic regression's regularisation (C 1 and 10 tied leave-one-folder-out, 0.01 / 0.1 worse)
+# below this probability of its most likely state a map node is unsure (None); with four states the most likely one
+# has at least 0.25. No real map node of the test sets fell below it
+NODE_STATE_MIN_P = 0.5
+# the fit also learns each crop moved this many px in four directions (off-centre middles; measured no gain or loss)
+NODE_STATE_JITTER = 2
+NODE_STATE_TRUTH = "states.json"  # hand-checked states next to a folder's screenshots (tools.node_state_sheet)
+# the folders the decider learns from (every one of their screenshots). The TRUTH_SETS folders joined on 2026-12-02
+# (user's rule: the namer had more than 3% of their map nodes wrong or unsure: random_samples 5.9%, ocean 10.0%), so
+# `python -m grand_project.detect score`'s state numbers include seen screenshots; the honest score of each folder is
+# `python -m tools.node_state_sheet score FOLDER`, a decider fitted without it (2026-12-03: pre-change 0 of 398,
+# post-change 1 of 400, single-map 0 of 494, random_samples 4 of 936, ocean 11 of 471 wrong; 0 unsure)
+NODE_STATE_SETS = [TESTS / "map_state_change" / part for part in ("pre-change", "post-change", "single-map")] + [
+    rc_paths.SCREENSHOTS / "random_samples",
+    rc_paths.SCREENSHOTS / "ocean",
+]
 
 
 # the icon finder's rim template (the average icon as seen on screen, from the hand labels), so teaching new icon

@@ -63,3 +63,22 @@ def test_the_score_command_reads_the_states_next_to_the_screenshots(tmp_path, ca
     args = argparse.Namespace(truth=str(tmp_path / "truth.json"), shots=str(shots), cache=str(cache))
     assert atlas_truth.cmd_score(args) == 0
     assert "map node states: 0 right, 1 wrong, 0 unsure" in capsys.readouterr().out
+
+
+def test_an_excluded_map_node_is_never_scored_nor_lets_its_found_one_match_another():
+    truth = {
+        "a.png": _shot(
+            [
+                {"x": 100.0, "y": 100.0, "state": "blue", "excluded": True},  # covered: labelled, never scored
+                {"x": 300.0, "y": 100.0, "state": "green"},
+            ]
+        )
+    }
+    found = {
+        "a.png": {
+            "nodes": [{"x": 101.0, "y": 100.0, "state": "grey"}, {"x": 300.0, "y": 100.0, "state": "green"}],
+            "landmarks": [],
+            "icons": [],
+        }
+    }
+    assert atlas_truth.score(truth, found)["states"] == {"right": 1, "wrong": 0, "unsure": 0, "confusion": {}}

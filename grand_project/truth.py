@@ -815,10 +815,13 @@ def _score_states(S: dict, pred: list[dict], truth: list[dict]) -> None:
     Args:
         S: The "states" part of the score, updated in place.
         pred: The found map nodes (with "state": a state, or None when unsure).
-        truth: The hand-checked map nodes ({x, y, state}).
+        truth: The hand-checked map nodes ({x, y, state}; "excluded" ones are matched, so no other map node takes
+            their found one, but never counted: the map node is covered there).
     """
     pairs, _fp, _fn = _match(pred, truth, MAP_R)
     for i, j in pairs:
+        if truth[j].get("excluded"):
+            continue
         got, want = pred[i].get("state"), truth[j]["state"]
         if got is None:
             S["unsure"] += 1

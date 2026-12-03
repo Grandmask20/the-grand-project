@@ -1,8 +1,10 @@
 """Map node states over time on real screenshots (atlas_test_data/map_state_change).
 
 One area of the author's atlas, seen before running maps (pre-change: 20:08-20:10), after (post-change: 20:25-20:26)
-and then once per map run (single-map: 20:28-20:35), placed into one atlas with the classical detector. The check
-(finalize) must keep each map's state from its newest sightings (its icons over time are finalize.icon_time's):
+and then once per map run (single-map: 20:28-20:35), placed into one atlas with the classical detector. The map node
+states are named again by a decider fitted without these three folders (the saved decider learned from them), so the
+states are named unseen. The check (finalize) must keep each map's state from its newest sightings (its icons over
+time are finalize.icon_time's):
 
 - one map failed (red): the Unique map;
 - the maps of the newest screenshot have the states hand-checked there (single-map/states.json);
@@ -16,21 +18,33 @@ import numpy as np
 import pytest
 
 from grand_project import core
+from grand_project.detect import constants as K
+from grand_project.detect import node_states
 from grand_project.finalize import finalize
+from tools import node_state_sheet
 
 pytestmark = pytest.mark.data
 
 
 @pytest.fixture(scope="module")
 def checked(test_data, tmp_path_factory):
-    """The state-change atlas checked in a copy (the check may re-name saved states and write them back)."""
+    """The state-change atlas checked in a copy (the check re-names the saved states and writes them back), its
+    states named by a decider that never saw its screenshots."""
     src = test_data / "map_state_change"
     if not (src / "atlas.json").exists():
         pytest.skip("no map_state_change atlas in the test data")
+    work = tmp_path_factory.mktemp("map_state_change")
+    unseen = [f for f in K.NODE_STATE_SETS if f.resolve().parent == src.resolve()]
+    assert len(unseen) == 3, unseen  # pre-change, post-change, single-map
+    decider = work / "node_states_unseen.npz"
+    rows = node_state_sheet.training_rows(unseen)
+    node_states.save_state_decider(decider, node_states.fit_decider([r[0] for r in rows], [r[1] for r in rows]))
     atlas = core.Atlas.load(src / "atlas.json")  # its screenshots where they are, its saved detections copied
-    atlas.frames_dir = tmp_path_factory.mktemp("map_state_change") / "atlas_frames"
+    atlas.frames_dir = work / "atlas_frames"
     shutil.copytree(src / "atlas_frames", atlas.frames_dir)
-    return atlas, finalize(atlas, log=None), src
+    with pytest.MonkeyPatch.context() as mp:  # module scope: the monkeypatch fixture is per test
+        mp.setattr(K, "NODE_STATES_FILE", decider)
+        return atlas, finalize(atlas, log=None), src
 
 
 def _kept(final):
