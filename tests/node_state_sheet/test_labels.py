@@ -55,3 +55,19 @@ def test_save_refuses_other_folders_sheets_and_unknown_ids(tmp_path):
     with pytest.raises(SystemExit, match="are of"):
         labels.save(other, out)
     assert not (other / DK.NODE_STATE_TRUTH).exists()
+
+
+@pytest.mark.parametrize("now", [True, False])
+def test_save_keeps_exclusions_as_states_json_has_them_now(tmp_path, now):
+    folder, out = tmp_path / "shots", tmp_path / "sheet"
+    folder.mkdir()
+    _sheet(out, folder, ["blue"])
+    data = json.loads((out / "proposals.json").read_text())
+    if not now:
+        data["proposals"]["S1"]["excluded"] = True  # excluded when the sheet was made, taken back since
+        (out / "proposals.json").write_text(json.dumps(data))
+    entry = {"x": 0.0, "y": 5.0, "state": "blue", **({"excluded": True} if now else {})}
+    (folder / DK.NODE_STATE_TRUTH).write_text(json.dumps({"a.png": [entry]}))
+    (out / "corrections.txt").write_text("S1 green\n")
+    assert labels.save(folder, out) == 0
+    assert labels.read_states(folder)["a.png"] == [{**entry, "state": "green"}]

@@ -21,7 +21,7 @@ from grand_project.detect import constants as DK
 from grand_project.detect import node_states
 
 from . import constants as K
-from .labels import CORRECTIONS_HEADER, holds_corrections, read_corrections, read_states
+from .labels import CORRECTIONS_HEADER, holds_corrections, is_excluded, read_corrections, read_states
 
 
 def _truth_maps(folder: Path) -> dict:
@@ -131,6 +131,7 @@ def draw_master(out: Path) -> Path | None:
     """
     data = json.loads((out / "proposals.json").read_text(encoding="utf-8"))
     folder, fixes = Path(data["folder"]), read_corrections(out / "corrections.txt")
+    states = read_states(folder)
     target = out / "master_sheet.png"
     if not data["proposals"]:
         target.unlink(missing_ok=True)
@@ -142,14 +143,14 @@ def draw_master(out: Path) -> Path | None:
             images[p["shot"]] = core.read_screenshot(folder / p["shot"])
         img = images[p["shot"]]
         crop = None if img is None else icon_refs.crop(img, p["x"], p["y"], K.SHEET_CROP)
-        proposed = p["state"] or "unsure"
+        proposed, kept = p["state"] or "unsure", is_excluded(p, states)
         if sid in fixes:
             state, excluded = fixes[sid]
             final = state or "none"
-            excluded = state is not None and (excluded or p.get("excluded", False))
+            excluded = state is not None and (excluded or kept)
             note = (f"{proposed}>{final}" + (" excl" if excluded else ""), K.MASTER_CORRECTED)
         else:
-            final, note = proposed, (proposed + (" excl" if p.get("excluded") else ""), (200, 200, 200))
+            final, note = proposed, (proposed + (" excl" if kept else ""), (200, 200, 200))
         tiles.append(_tile(crop, [(sid, (255, 255, 255)), note], K.MASTER_COLOURS[final]))
     core.write_png(target, _grid(tiles, K.MASTER_PER_ROW))
     print(f"master sheet of {len(tiles)} crops -> {target}")

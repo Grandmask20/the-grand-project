@@ -60,16 +60,28 @@ def read_proposals(folder: Path, out: Path) -> dict[str, dict]:
     return data["proposals"]
 
 
+def is_excluded(proposal: dict, states: dict) -> bool:
+    """Whether a proposal's crop is excluded: as its entry in states.json says now (it may have been edited since the
+    sheet was made), else, without an entry there, as the proposal says."""
+    at = (proposal["x"], proposal["y"])
+    for s in states.get(proposal["shot"], []):
+        if (round(float(s["x"]), 1), round(float(s["y"]), 1)) == at:
+            return bool(s.get("excluded"))
+    return bool(proposal.get("excluded"))
+
+
 def save(folder: Path, out: Path) -> int:
     """Apply a sheet's corrections.txt to its proposals and write the folder's states.json (replacing the
-    screenshots of this sheet; unsure proposals nobody corrected are left out). A crop excluded in states.json stays
-    excluded, also when its state is corrected: only editing states.json takes that back."""
+    screenshots of this sheet; unsure proposals nobody corrected are left out). A crop excluded in states.json (as it
+    is at saving, is_excluded) stays excluded, also when its state is corrected: only editing states.json takes that
+    back."""
     proposals = read_proposals(folder, out)
     fixes = read_corrections(out / "corrections.txt")
     unknown = sorted(set(fixes) - set(proposals))
     if unknown:
         raise SystemExit(f"no such crop on the sheet: {', '.join(unknown)}")
     states = read_states(folder)
+    kept = {sid for sid, p in proposals.items() if is_excluded(p, states)}  # before the sheet's shots are replaced
     for shot in {p["shot"] for p in proposals.values()}:
         states[shot] = []
     unsure = 0
@@ -79,7 +91,7 @@ def save(folder: Path, out: Path) -> int:
             unsure += sid not in fixes
             continue
         entry = {"x": p["x"], "y": p["y"], "state": state}
-        if excluded or p.get("excluded"):
+        if excluded or sid in kept:
             entry["excluded"] = True  # labelled, but never fitted nor scored: what shows there isn't the map node
         states[p["shot"]].append(entry)
     target = Path(folder) / DK.NODE_STATE_TRUTH
