@@ -21,3 +21,14 @@ e2e-run/
 htmlcov/
 coverage.xml
 The Grand Project.lnk
+tools/detection_dataset_annotator/detection-dataset*/
+fr-atlas
+roa-atlas
+.agents
+.claude
+runs/
+atlas_test_data/truth/last_score_outputs*.json
+# the split ledger's lock (split_ledger._ledger_lock): held while an export rewrites splits.csv
+tools/detection_dataset_annotator/splits.csv.lock
+# the map node state sheets' pictures (python -m tools.node_state_sheet sheet / master draws them again)
+atlas_test_data/map_state_change/node_state_sheets/**/*.png

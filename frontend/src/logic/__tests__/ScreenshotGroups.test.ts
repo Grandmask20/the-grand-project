@@ -8,6 +8,7 @@ const shot = (name: string, found?: boolean, hud?: boolean): SourceShot => ({
 	h: 1080,
 	px: 1,
 	py: 2,
+	box: null,
 	exists: true,
 	...(found === undefined ? {} : { found, hud, clear: found && !hud }),
 });

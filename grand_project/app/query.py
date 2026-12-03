@@ -14,12 +14,42 @@ import numpy as np
 
 from grand_project import cities as atlas_cities
 from grand_project import core
+from grand_project.finalize import saved_node_box
 
 from .bookmarks import bm_group
-from .constants import BOOKMARK_PIN_R, ICON_ROW_DY, PICK_PATH_PX, POTENTIAL_TYPES, SAME_SPOT
+from .constants import (
+    BOOKMARK_PIN_R,
+    GROUND_BIOME_NAMES,
+    ICON_ROW_DY,
+    NODE_STATE_TEXT,
+    PICK_PATH_PX,
+    POTENTIAL_TYPES,
+    SAME_SPOT,
+)
 from .icons import icon_aliases, icon_label, icon_name
+from .replay import session_label
 
 KINDS = ("node", "path", "landmark", "icon", "bookmark")
+
+
+def state_lines(n: dict) -> list[str]:
+    """A map node's state lines for its info (finalize.states): the state and when it was last seen, and sightings
+    that disagree (detection errors).
+
+    Args:
+        n: A checked map node (atlas.final["nodes"] item).
+
+    Returns:
+        The lines (none for a map no screenshot names the state of).
+    """
+    out = []
+    if n.get("state"):
+        out.append(
+            f"State: {NODE_STATE_TEXT.get(n['state'], n['state'])}, last seen {session_label(n.get('state_seen'))}"
+        )
+    if n.get("state_errors"):
+        out.append(f"{n['state_errors']} screenshot(s) disagree about its state (detection errors)")
+    return out
 
 
 class QueryMixin:
@@ -84,7 +114,8 @@ class QueryMixin:
         return None
 
     def potential_text(self, i: int) -> str:
-        """Describe a map's place in a biome: "Vaal city (its own map)", "Potential Vaal city map (2 steps away)".
+        """Describe a map's place in a biome: "Vaal city (its own map)", "Potential Vaal city map (2 steps away)"; for
+        a map RF-DETR's class put in a city's area, "Vaal city area (RF-DETR: 2 steps from its citadel)".
 
         Args:
             i: Map node index (in D["potential"]).
@@ -93,9 +124,24 @@ class QueryMixin:
             The text.
         """
         lab, st = self.D["potential"][i]
+        if i in self.D.get("predicted", ()):
+            where = "its citadel's map" if st == 0 else f"{st} step{'s' if st > 1 else ''} from its citadel"
+            return f"{lab} area (RF-DETR: {where})"
         if st == 0:
             return f"{lab} (its own map)"
         return f"Potential {lab} map ({st} step{'s' if st > 1 else ''} away)"
+
+    def ground_text(self, i: int) -> str:
+        """Return the "Ground biome: Grass (RF-DETR)" line of a map ("" when RF-DETR gave it no ground biome).
+
+        Args:
+            i: Map node index.
+
+        Returns:
+            The text.
+        """
+        biome = self.D.get("ground", {}).get(i)
+        return f"Ground biome: {GROUND_BIOME_NAMES.get(biome, biome)} (RF-DETR)" if biome else ""
 
     def near_city_text(self, v: int | None) -> str:
         """Return the "Potential city: ..." line for a map ("" when not on / next to a city biome).
@@ -254,10 +300,13 @@ class QueryMixin:
                         n["abyss"], "Abyss chain"
                     )
                 )
+            lines += state_lines(n)
             if n.get("tower"):
                 reason.append("Tower foot (path endpoint)")
             if i in D.get("potential", {}):
                 reason.append(self.potential_text(i))
+            if self.ground_text(i):
+                reason.append(self.ground_text(i))
             if self.near_city_text(i):
                 reason.append(self.near_city_text(i))
             if n.get("origin") == "from icon":
@@ -403,6 +452,7 @@ class QueryMixin:
             lines.append(
                 {
                     "set": "type set by hand",
+                    "rf-detr": "type from RF-DETR's citadel boxes",
                     "trio": "type from its trio: the cities next to it are the other two types",
                     "look-alike": "type guessed by look; set it by hand if wrong",
                 }.get(ct[1], ct[1])
@@ -816,8 +866,9 @@ class QueryMixin:
                 map.
 
         Returns:
-            [{"name", "w", "h", "px", "py" (the spot in its px), "exists"}]; on a map also "found", "hud" (the HUD
-            over its spot) and "clear".
+            [{"name", "w", "h", "px", "py" (the spot in its px), "box" (the RF-DETR box of the map node it found
+            there, xyxy in its px, or None), "exists"}]; on a map also "found", "hud" (the HUD over its spot) and
+            "clear".
         """
         found = set(node.get("frames") or []) if node is not None else None
         out = []
@@ -828,6 +879,7 @@ class QueryMixin:
                 "h": f["h"],
                 "px": px,
                 "py": py,
+                "box": saved_node_box(self.atlas, f, px, py),
                 "exists": self.atlas.has_picture(f["path"]),
             }
             if found is not None:
@@ -879,8 +931,9 @@ class QueryMixin:
         """Return the map graph the page finds routes on: the maps shown and the paths between them.
 
         Returns:
-            {"nodes": [{"id", "x", "y", "icons", "status", "count" (its icons, each one), "landmark"? {"kind",
-            "name"}}], "edges": [{"a", "b", "id" (the path's), "line"?}]}.
+            {"nodes": [{"id", "x", "y", "icons", "status", "state", "count" (its icons, each one), "landmark"? {"kind",
+            "name"}}], "edges": [{"a", "b", "id" (the path's), "line"?}]}. "state" is the map node's state (grey /
+            blue / green / red, finalize.states; "" when no screenshot named it): routes never run green or red maps.
             (count and landmark: the map's tooltip, its rarity and kind.)
         """
         fl = self._flags()
@@ -903,6 +956,7 @@ class QueryMixin:
                 "y": n["y"],
                 "icons": sorted(set(n.get("icons") or [])),
                 "status": n["status"],
+                "state": n.get("state") or "",
             }
             node["count"] = len(n.get("icons") or [])
             if i in marks:

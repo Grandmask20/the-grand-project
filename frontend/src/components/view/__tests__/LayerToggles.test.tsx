@@ -4,10 +4,11 @@ import { LayerToggles } from "@/components/view/LayerToggles";
 import { renderWithApp } from "@/test/RenderWithApp";
 
 describe("LayerToggles", () => {
-	it("shows which layers are on (Doubtful and Removed start off)", () => {
+	it("shows which layers are on (Doubtful, Removed and Ground biomes start off)", () => {
 		renderWithApp(<LayerToggles />);
 		expect(screen.getByRole("button", { name: "Paths" })).toHaveAttribute("aria-pressed", "true");
 		expect(screen.getByRole("button", { name: "Removed" })).toHaveAttribute("aria-pressed", "false");
+		expect(screen.getByRole("button", { name: "Ground biomes" })).toHaveAttribute("aria-pressed", "false");
 		expect(screen.getByRole("button", { name: "3D models" })).toHaveAttribute("aria-pressed", "true");
 	});
 

@@ -14,16 +14,20 @@ spot), debug (debug marks), replay (timelapse plan, colour by).
 from __future__ import annotations
 
 import math
+import os
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
 from grand_project import cities as atlas_cities
 from grand_project import core
+from grand_project import fileio as atlas_io
 from grand_project import finalize as atlas_finalize
 from grand_project import logs as atlas_log
+from grand_project.detect import constants as DK
+from grand_project.detect import detector_config
 
 from .adding import AddingMixin
 from .atlaslock import AtlasLock, atlas_switch
@@ -40,7 +44,7 @@ from .constants import (
 from .debug import DebugMixin
 from .edits import EditsMixin
 from .events import Events
-from .icons import icon_label, icon_rows
+from .icons import citadel_label, icon_label, icon_rows
 from .idle import IdleMixin
 from .keeping import KeepingMixin
 from .library import LibraryMixin
@@ -67,6 +71,7 @@ LAYER_DEFAULTS = {
     "Removed": False,
     "Recent additions": True,
     "City & stronghold biomes": True,
+    "Ground biomes": False,  # RF-DETR's grass / desert / ocean / mountain areas: they tint the whole map
 }
 
 
@@ -172,6 +177,8 @@ class AtlasSession(
             "recheck_update": {g: bool(_recheck_ticks(s).get(g, True)) for g in RECHECK_GROUPS},
             # the Re-check prompt's slim down (for every atlas): the copies of screenshots in dump removed
             "recheck_slim": bool(s.get("recheck_slim", False)),
+            # the detector (Log > Experimental): saved now, applied when the app starts (detection_meta's "active")
+            "detection": saved_detector(s).to_dict(),
         }
 
     def set_ui_settings(self, changes: dict) -> dict:
@@ -197,6 +204,16 @@ class AtlasSession(
             The flags before the change (_flags), for the tile check.
         """
         s = self.settings
+        if isinstance(changes.get("detection"), dict):  # (checked first: a refused change changes nothing)
+            detector = saved_detector({"detection": {**s.get("detection", {}), **changes["detection"]}})
+            missing = detector_config.rf_detr_missing()
+            if detector.rf_detr and missing:
+                raise ValueError(f"RF-DETR needs {missing}, which is not installed (a developer install has it)")
+            s["detection"] = detector.to_dict()
+            changes = {
+                **changes,
+                "detection": {k: s["detection"][k] for k in changes["detection"] if k in s["detection"]},
+            }
         before = self._flags()
         hidden_before = set(s.get("icon_hidden", []))
         for k in ("layers", "style", "replay", "ui"):
@@ -530,9 +547,6 @@ class AtlasSession(
             self.parts.beat("model", gen)
             D: dict = {}
             counts: dict[str, int] = {}
-            for ic in V["icons"]:
-                counts[icon_label(ic)] = counts.get(icon_label(ic), 0) + 1
-            D["icon_types"] = sorted(counts, key=lambda k: (k == "Unidentified badge", k))
             try:
                 found = atlas_cities.biomes(self.atlas, V, ground=self.ground()) if self.atlas else None
                 self.parts.beat("model", gen)
@@ -542,10 +556,38 @@ class AtlasSession(
                 found = None
             if found:
                 V["landmarks"] = found["landmarks"]
-                for k in ("potential", "near_city", "blocked", "icon_node", "city_type", "locked"):
+                for k in (
+                    "potential",
+                    "near_city",
+                    "blocked",
+                    "icon_node",
+                    "city_type",
+                    "locked",
+                    "predicted",
+                    "ground",
+                ):
                     D[k] = found[k]
             else:
-                D.update(potential={}, near_city={}, blocked={}, icon_node={}, city_type={}, locked=set())
+                D.update(
+                    potential={},
+                    near_city={},
+                    blocked={},
+                    icon_node={},
+                    city_type={},
+                    locked=set(),
+                    predicted=set(),
+                    ground={},
+                )
+            # a City's Deadly Map Boss icon is named after its citadel once the City's type is known (user)
+            V["icons"] = [
+                dict(ic, label=lab)
+                if (lab := citadel_label(ic, V["landmarks"], D["city_type"])) != icon_label(ic)
+                else ic
+                for ic in V["icons"]
+            ]
+            for ic in V["icons"]:
+                counts[icon_label(ic)] = counts.get(icon_label(ic), 0) + 1
+            D["icon_types"] = sorted(counts, key=lambda k: (k == "Unidentified badge", k))
             for lm in V["landmarks"]:
                 if not lm["status"].startswith("removed"):
                     counts[lm["kind"]] = counts.get(lm["kind"], 0) + 1
@@ -662,6 +704,10 @@ _WORDS = {
     "bookmark_size": "bookmark size",
     "bookmark_at": "bookmarks sit on the",
     "age_tint": "colour by",
+    "rf_detr": "RF-DETR detection",
+    "model": "RF-DETR model",
+    "device": "RF-DETR device",
+    "workers": "detection workers",
 }
 # settings the log doesn't name: resizing a part of the page (user's rule: "resizing of elements" isn't logged; the
 # side panel's edge wrote "Changed: side panel width 460", even for a click that changed nothing: app check)
@@ -669,6 +715,33 @@ _UNSAID = {("ui", "side_width")}
 # a setting's value as its control shows it, by (group, key) (the log said "speed 2" where the timelapse says 2x: app
 # check)
 _UNITS = {("replay", "speed"): "{}x", ("replay", "length"): "{} s"}
+
+
+def max_detect_workers() -> int:
+    """The most screenshots detected at once this computer allows (one core is left for the window)."""
+    return atlas_io.workers(os.cpu_count() or 1)
+
+
+def saved_detector(s: dict) -> detector_config.DetectorConfig:
+    """The detector the settings hold (Log > Experimental), its worker count within this computer's cores."""
+    return _within_cores(detector_config.DetectorConfig.from_dict(s.get("detection") or {}))
+
+
+def _within_cores(detector: detector_config.DetectorConfig) -> detector_config.DetectorConfig:
+    """``detector`` with no more workers than this computer allows (as many as detect at once: fileio.workers)."""
+    return replace(detector, workers=min(detector.workers, max_detect_workers()))
+
+
+def detection_meta() -> dict:
+    """What the Experimental tab offers: the detector this run uses ("active", the settings it started with), the
+    package RF-DETR misses (None: it can run), the most workers, the devices and the default model."""
+    return {
+        "active": _within_cores(detector_config.current()).to_dict(),
+        "rf_detr_missing": detector_config.rf_detr_missing(),
+        "max_workers": max_detect_workers(),
+        "devices": list(DK.RF_DETR_DEVICES),
+        "default_model": str(DK.RF_DETR_DEFAULT_MODEL_DIR),
+    }
 
 
 def _say(v) -> str:
@@ -717,6 +790,9 @@ def settings_change_text(changes: dict, hidden_before: set) -> str:
             parts += [f"{kk} layer {_say(vv)}" for kk, vv in v.items()]
         elif k == "style" and isinstance(v, dict) and v.get("reset"):
             parts.append("styles reset")
+        elif k == "detection" and isinstance(v, dict):
+            said = [f"{_WORDS.get(kk, kk)} {_say(vv) if vv != '' else 'default'}" for kk, vv in v.items()]
+            parts.append(", ".join(said) + " (applies after a restart)")
         elif isinstance(v, dict):
             for kk, vv in v.items():
                 if (k, kk) in _UNSAID:

@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 from grand_project import paths as rc_paths
 
 from .constants import (
+    CITY_CITADEL,
     ICON_ART_ALPHA,
     ICON_ART_RECHECK,
     ICON_CONTENT_NAME,
@@ -227,6 +228,42 @@ def icon_label(ic: dict) -> str:
         Its label if it has one, else the nice name of its type.
     """
     return ic.get("label") or icon_name(ic["name"])
+
+
+def citadel_label(ic: dict, landmarks: list[dict], city_type: dict[int, tuple[str, str]]) -> str:
+    """The text shown for an icon, a City's Deadly Map Boss icon named after its citadel once the City's type is known.
+
+    The atlas-wide check labels a Deadly Map Boss icon by the building it belongs to ("Deadly Map Boss (City)", the
+    nearest City or Hall within SETTLE_BADGE of its map), before the City's type is decided (cities.city_types); here
+    that City's type names its citadel: "Deadly Map Boss (Copper Citadel)", "(Iron Citadel?)" when guessed by look.
+
+    Args:
+        ic: Icon dict ("name", an optional "label", its map's spot "bx", "by", else "x", "y").
+        landmarks: The view's landmarks ("kind", "x", "y", "status").
+        city_type: Landmark index -> (type, how) (cities.biomes).
+
+    Returns:
+        The text: icon_label's, with the citadel named when it is a typed City's.
+    """
+    from grand_project.finalize.constants import SETTLE_BADGE
+
+    label = icon_label(ic)
+    boss = icon_name("MapBossSpecial")
+    if label != f"{boss} (City)":
+        return label
+    bx, by = ic.get("bx", ic["x"]), ic.get("by", ic["y"])
+    near = [
+        (d, i)
+        for i, lm in enumerate(landmarks)
+        if lm["kind"] == "City"
+        and not lm["status"].startswith("removed")
+        and (d := float(np.hypot(lm["x"] - bx, lm["y"] - by))) < SETTLE_BADGE
+    ]
+    typed = city_type.get(min(near)[1]) if near else None
+    if not typed or typed[0] not in CITY_CITADEL:
+        return label
+    typ, how = typed
+    return f"{boss} ({CITY_CITADEL[typ]}{'?' if how == 'look-alike' else ''})"
 
 
 def icon_col(raw: str):

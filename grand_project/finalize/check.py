@@ -11,6 +11,7 @@ import numpy as np
 from grand_project import core
 from grand_project import detect as atlas_detect
 from grand_project import gold_paths as gp
+from grand_project.detect.labels import node_class_vote
 
 from .constants import (
     ABYSS_CLEAR,
@@ -95,7 +96,8 @@ from .constants import (
     WALL_MAP,
 )
 from .icon_time import icons_over_time
-from .landmarks import _clean_icons, _guessed, _one_map, _settlements
+from .landmarks import _clean_icons, _guessed, _one_map, _recheck_settlements, _settlements
+from .states import fit_nodes, state_near, state_stats
 from .traces import (
     _along,
     _bypasses_two,
@@ -168,6 +170,21 @@ def finalize(atlas, log=_log) -> dict:
             atlas.IMAGE_CACHE = own
 
 
+def _boxed_mean(a: dict, b: dict) -> tuple[float, float]:
+    """Where two copies of one map join when RF-DETR boxes placed either: the mean of their boxed positions, each
+    weighted by its boxed sightings (a copy placed by no box has no say: the box is where the map is, user).
+
+    Args:
+        a: One copy ("x", "y", "boxed").
+        b: The other.
+
+    Returns:
+        (x, y) in atlas units.
+    """
+    ka, kb = a["boxed"], b["boxed"]
+    return (a["x"] * ka + b["x"] * kb) / (ka + kb), (a["y"] * ka + b["y"] * kb) / (ka + kb)
+
+
 def _finalize(atlas, log=_log) -> dict:
     """Run the atlas-wide check over every screenshot and store what to believe in atlas.final.
 
@@ -177,7 +194,9 @@ def _finalize(atlas, log=_log) -> dict:
     screenshots could see its spot vs. found it (ghosts, the gap rule, maps on the fortress wall removed);
     3. Abyss chains along the river; 4. paths from the saved traces of every screenshot, seams and straight
     gold links, chosen under the selection rules (no crossings, at most MAX_EXITS exits, sector rule);
-    5. map nodes nobody can corroborate; 6. landmarks (Halls / Cities) and which icons to show.
+    5. map nodes nobody can corroborate; 6. each map node's state (grey / blue / green / red) over time
+    (finalize.states: the newest sightings, where the change from older ones is allowed); 7. landmarks (Halls /
+    Cities) and which icons to show (icons over time: finalize.icon_time).
 
     Args:
         atlas: the core.Atlas with placed screenshots (frames), merged nodes, icons and landmarks (atlas units).
@@ -186,8 +205,9 @@ def _finalize(atlas, log=_log) -> dict:
 
     Returns:
         The new atlas.final dict: "nodes" (list of dicts with id, x, y, status, seen, could, frames, tower,
-        origin, icons, abyss, why), "paths" (list of dicts with a, b, kind, frames, seen_in, both_ends, abyss,
-        score and, for traced paths, ends_in, confirm, deny, dashes, line), "landmarks", "icons" and "stats".
+        origin, icons, abyss, why, state, state_seen, state_errors), "paths" (list of dicts with a, b,
+        kind, frames, seen_in, both_ends, abyss, score and, for traced paths, ends_in, confirm, deny, dashes, line),
+        "landmarks", "icons" and "stats".
     """
     maps = _maps(atlas)
     maps_by = {f["name"]: (f, Hi) for f, Hi in maps}
@@ -200,6 +220,8 @@ def _finalize(atlas, log=_log) -> dict:
             "tower": bool(n.get("tower")),
             "hidden": bool(n.get("hidden")),
             "sources": list(n.get("sources", [])),
+            "boxed": int(n.get("boxed", 0)),  # sightings placed by an RF-DETR box (Atlas._ingest)
+            "classes": list(n.get("node_classes", [])),  # its RF-DETR classes, one per sighting
             "icons": [],
             "guessed": _guessed(n),
             "origin": "detected",
@@ -277,11 +299,15 @@ def _finalize(atlas, log=_log) -> dict:
                 continue
             wa, wb = len(a["frames"]), len(b["frames"])
             fa, fb = base_fit(a), base_fit(b)
-            if min(fa, fb) < 8 and abs(fa - fb) > 4:
+            if a["boxed"] or b["boxed"]:  # RF-DETR's boxes place the map, not the icon base (_boxed_mean)
+                a["x"], a["y"] = _boxed_mean(a, b)
+            elif min(fa, fb) < 8 and abs(fa - fb) > 4:
                 if fb < fa:
                     a["x"], a["y"] = b["x"], b["y"]
             else:
                 a["x"], a["y"] = (a["x"] * wa + b["x"] * wb) / (wa + wb), (a["y"] * wa + b["y"] * wb) / (wa + wb)
+            a["boxed"] += b["boxed"]
+            a["classes"] += b["classes"]
             a["frames"] |= b["frames"]
             a["guessed"] = (a["guessed"] | b["guessed"]) - (seen_i | seen_j)
             a["tower"] |= b["tower"]
@@ -325,7 +351,12 @@ def _finalize(atlas, log=_log) -> dict:
                 if math.hypot(a["x"] - b["x"], a["y"] - b["y"]) >= TOWER_JOIN:
                     continue
                 wa, wb = len(a["frames"]), len(b["frames"])
-                a["x"], a["y"] = (a["x"] * wa + b["x"] * wb) / (wa + wb), (a["y"] * wa + b["y"] * wb) / (wa + wb)
+                if a["boxed"] or b["boxed"]:
+                    a["x"], a["y"] = _boxed_mean(a, b)
+                else:
+                    a["x"], a["y"] = (a["x"] * wa + b["x"] * wb) / (wa + wb), (a["y"] * wa + b["y"] * wb) / (wa + wb)
+                a["boxed"] += b["boxed"]
+                a["classes"] += b["classes"]
                 a["guessed"] = (a["guessed"] | b["guessed"]) - (
                     (a["frames"] - a["guessed"]) | (b["frames"] - b["guessed"])
                 )
@@ -1550,8 +1581,12 @@ def _finalize(atlas, log=_log) -> dict:
             status[i] = "removed"
             removed_why[i] = "no badge and no path reaches it"
 
-    # ---- 6. landmarks: Halls / Cities by beam colour, then the seen / could-see test
-    landmarks = _settlements(atlas, maps, landmarks, icons)
+    # ---- 6. each map's state over time: from its newest sightings, as long as the change from the older ones is
+    # allowed (user's rules)
+    fits = fit_nodes(atlas, maps_by, nodes, status, icons, log)
+
+    # ---- 7. landmarks: Halls / Cities by their icon, barrel and beam, then the seen / could-see test
+    landmarks = _settlements(atlas, maps, landmarks, icons, lambda x, y: state_near(fits, nodes, x, y))
     for lm in landmarks:
         if lm["status"] != "kept" or lm.get("beam"):
             continue
@@ -1600,9 +1635,12 @@ def _finalize(atlas, log=_log) -> dict:
     for nd in nodes:
         nd["icons"] = [k for k in nd["icons"] if k not in over_time]
     dup_badge |= over_time
+    # a City / Hall kept for its badge, the badge now gone: as _settlements judges one without (green or red map)
+    _recheck_settlements(landmarks, icons, over_time, lambda x, y: state_near(fits, nodes, x, y))
 
     out_nodes = []
     for i, nd in enumerate(nodes):
+        fit = fits.get(i, {})
         out_nodes.append(
             {
                 "id": i,
@@ -1614,9 +1652,14 @@ def _finalize(atlas, log=_log) -> dict:
                 "frames": sorted(nd["frames"]),
                 "tower": nd["tower"],
                 "origin": nd["origin"],
+                # its biome or city area, by RF-DETR's classes ("" when none saw its ground)
+                "node_class": node_class_vote(nd.get("classes", [])) or "",
                 "icons": [icons[k]["name"] for k in nd["icons"]],
                 "abyss": nd.get("abyss", ""),
                 "why": removed_why.get(i, ""),
+                "state": fit.get("state"),
+                "state_seen": fit.get("seen"),
+                "state_errors": fit.get("errors", 0),
             }
         )
     out_paths = []
@@ -1654,6 +1697,7 @@ def _finalize(atlas, log=_log) -> dict:
         "paths_traced": sum(p["kind"] == "traced" for p in out_paths),
         "abyss_chains": len(chains),
         "landmarks_removed": sum(lm["status"].startswith("removed") for lm in landmarks),
+        **state_stats(out_nodes),
     }
     # the special-boss crest marks a Hall / City boss next to the building, otherwise a deadly
     # map boss (e.g. the red spiky trees)

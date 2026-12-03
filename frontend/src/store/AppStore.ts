@@ -18,6 +18,7 @@ export const PAGE_OF: Record<string, [string, string]> = {
 	auto: ["atlases", "auto"],
 	route: ["bookmarks", "route"],
 	debug: ["log", "debug"],
+	experimental: ["log", "experimental"],
 };
 
 /** The side panel's tabs and their pages as their buttons read: the panel shows these words and the Log tab names them
@@ -36,6 +37,7 @@ export const PAGE_NAMES: Record<string, string> = {
 	auto: "Auto-add",
 	log: "Log",
 	debug: "Debug",
+	experimental: "Experimental",
 	"2d": "Map settings",
 	"3d": "3D view settings",
 };

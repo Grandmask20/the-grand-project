@@ -64,7 +64,7 @@ export function findRing(
 	return ringSymbol(id, "ring-search", from, geo);
 }
 
-/** A map node's colours in the View tab's style: its colour (the style's own, else its status's), and filled with it
+/** A map node's colours in the View tab's style: its colour (its state's, else the style's own, else its status's), filled with it
  * (`solid`) or bordered: the colour of its icon inside (`iconFill`) and a border (the style's, else its colour). The
  * map nodes and box select's picked maps take them. */
 export function mapColours(meta: Meta, st: UiSettings["style"]) {
@@ -74,7 +74,8 @@ export function mapColours(meta: Meta, st: UiSettings["style"]) {
 		...Object.entries(meta.colours.node).flat(),
 		"#ffffff",
 	] as unknown as ExpressionSpecification;
-	const mapColour = typeof st.map_col === "string" && st.map_col ? st.map_col : statusColour;
+	// a map node named grey / blue / green / red takes its state's colour, else the View tab's colour (or its status')
+	const mapColour = stateColour(meta, typeof st.map_col === "string" && st.map_col ? st.map_col : statusColour);
 	const iconFill: ExpressionSpecification = [
 		"case",
 		["==", ["get", "fill"], ""],
@@ -85,16 +86,17 @@ export function mapColours(meta: Meta, st: UiSettings["style"]) {
 	return { mapColour, solid: st.map_fill !== "bordered", iconFill, border };
 }
 
-/** The ground drawn from the tiles' shapes (Background: shapes) and the city and stronghold biomes. */
+/** The ground drawn from the tiles' shapes (Background: shapes), RF-DETR's ground biomes and the city and stronghold
+ * biomes. */
 export function groundLayers(meta: Meta, look: Look): LayerSpecification[] {
 	const st = look.settings.style;
-	const biomeColour = [
-		"match",
-		["get", "kind"],
-		...Object.entries({ ...meta.colours.biome, ...cityColours(meta, st) }).flat(),
-		"#888888",
-	] as unknown as ExpressionSpecification;
+	const colourOf = (colours: Record<string, string>) =>
+		["match", ["get", "kind"], ...Object.entries(colours).flat(), "#888888"] as unknown as ExpressionSpecification;
+	const biomeColour = colourOf({ ...meta.colours.biome, ...cityColours(meta, st) });
+	const groundColour = colourOf(meta.colours.ground);
 	const biomes = visibility(layerOn(look.settings, "City & stronghold biomes"));
+	const ground = visibility(layerOn(look.settings, "Ground biomes"));
+	const opacity = look.background === "vector" ? 0.8 : 0.28;
 	return [
 		{
 			id: "land",
@@ -105,12 +107,28 @@ export function groundLayers(meta: Meta, look: Look): LayerSpecification[] {
 			paint: { "fill-color": meta.colours.land },
 		},
 		{
+			id: "ground-biomes",
+			type: "fill",
+			source: ATLAS,
+			"source-layer": "ground_biomes",
+			layout: { visibility: ground },
+			paint: { "fill-color": groundColour, "fill-opacity": opacity },
+		},
+		{
+			id: "ground-biomes-line",
+			type: "line",
+			source: ATLAS,
+			"source-layer": "ground_biomes",
+			layout: { visibility: ground },
+			paint: { "line-color": groundColour, "line-width": 1.5, "line-opacity": 0.8 },
+		},
+		{
 			id: "biomes",
 			type: "fill",
 			source: ATLAS,
 			"source-layer": "biomes",
 			layout: { visibility: biomes },
-			paint: { "fill-color": biomeColour, "fill-opacity": look.background === "vector" ? 0.8 : 0.28 },
+			paint: { "fill-color": biomeColour, "fill-opacity": opacity },
 		},
 		{
 			id: "biomes-line",
@@ -163,6 +181,15 @@ export function pathLayer(geo: Geo, meta: Meta, look: Look): Spec<"line"> {
 			"line-dasharray": st.path_style === "dashed" ? [3, 2] : st.path_style === "dotted" ? [0.1, 2] : [1, 0],
 		},
 	};
+}
+
+/**
+ * A map node's colour: its state's (grey / blue / green / red, named by finalize.states) whatever its status or the
+ * View tab's map colour, else `fallback` (no screenshot named its state).
+ */
+function stateColour(meta: Meta, fallback: ExpressionSpecification | string): ExpressionSpecification {
+	const states = Object.entries(meta.colours.node_state).flat();
+	return ["match", ["get", "state"], ...states, fallback] as unknown as ExpressionSpecification;
 }
 
 /**

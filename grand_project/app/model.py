@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 from grand_project import core
+from grand_project.detect.labels import node_class_vote
 
 from .constants import EDIT_SAME, EDIT_SPOT, MAP_EDIT_REACH, MAP_ICON_REACH
 
@@ -54,6 +55,7 @@ def view_model_of(j: dict) -> dict:
                 "abyss": "",
                 "why": "",
                 "origin": "detected",
+                "node_class": node_class_vote(n.get("node_classes", [])) or "",
             }
             for n in j["nodes"]
         ]

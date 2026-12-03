@@ -162,7 +162,7 @@ def test_route_graph_holds_shown_maps_and_their_paths(opened):
     s, _path, _pts = opened
     g = s.graph()
     ids = {n["id"] for n in g["nodes"]}
-    assert ids and all({"x", "y", "icons", "status", "count"} <= n.keys() for n in g["nodes"])
+    assert ids and all({"x", "y", "icons", "status", "state", "count"} <= n.keys() for n in g["nodes"])
     assert all(n["count"] >= len(n["icons"]) for n in g["nodes"])  # (each icon, not each type)
     assert all(set(n["landmark"]) == {"kind", "name"} for n in g["nodes"] if "landmark" in n)
     assert all(e["a"] in ids and e["b"] in ids for e in g["edges"])
@@ -175,6 +175,7 @@ def test_screenshots_of_a_spot(opened, tmp_path):
     x, y = pts[1]
     found = s.sources(x, y)
     assert [f["name"] for f in found] == ["a"] and not found[0]["exists"]  # the test atlas has no picture yet
+    assert found[0]["box"] is None  # (no saved detection)
     assert s.screenshot_jpeg("a") is None
     cv2.imwrite(str(tmp_path / "a.png"), np.full((1080, 1920, 3), 120, np.uint8))
     assert s.sources(x, y)[0]["exists"]
@@ -256,6 +257,30 @@ def test_a_rows_picture_is_cut_at_its_map_not_at_the_icon(opened):
     assert row["at"] is None
 
 
+def test_a_screenshot_of_a_spot_frames_the_map_node_with_its_rf_detr_box(opened):
+    """Its saved detection's box of the map node there (in its px), where it found one with RF-DETR."""
+    import json
+
+    from grand_project.detect.constants import DETECTOR_ID
+    from grand_project.finalize import traces
+
+    s, _path, pts = opened
+    f = s.atlas.frames[0]
+    f["sha"] = "cd" * 32
+    (px, py) = (s.sources(*pts[1])[0][k] for k in ("px", "py"))
+    box = [round(px - 19.4, 1), round(py - 19.4, 1), round(px + 19.4, 1), round(py + 19.4, 1)]
+    record = {"nodes": [{"x": px, "y": py, "box": box}], "edges": [], "dash_pts": [], "amber_pts": [],
+              "seen_grid": ["1"], "wall_grid": ["0"]}  # fmt: skip
+    s.atlas.frames_dir.mkdir(parents=True, exist_ok=True)
+    (s.atlas.frames_dir / f"{f['sha'][:16]}_{DETECTOR_ID}.json").write_text(json.dumps(record))
+    traces._SAVED.pop(f["sha"], None)
+    try:
+        assert s.sources(*pts[1])[0]["box"] == box
+        assert s.sources(*pts[2])[0]["box"] is None  # (another map: outside the box)
+    finally:
+        traces._SAVED.pop(f["sha"], None)
+
+
 def test_a_maps_screenshots_split_into_clear_ones_and_the_rest_of_its_area(tmp_path):
     # (user's split: clear = detection saw the map there and the HUD doesn't cover its spot; the area = every
     # screenshot of the spot, detection or not. The box said detection's count, its window every screenshot: 5 and 7)
@@ -285,7 +310,7 @@ def test_a_maps_screenshots_split_into_clear_ones_and_the_rest_of_its_area(tmp_p
         assert [(f["found"], f["clear"]) for f in s.sources(0, 0, hud)] == [(True, False)]
         # a spot on no map (or a map no longer there): its area alone
         x, y = pts[1]
-        assert [set(f) for f in s.sources(x, y)] == [{"name", "w", "h", "px", "py", "exists"}]
+        assert [set(f) for f in s.sources(x, y)] == [{"name", "w", "h", "px", "py", "box", "exists"}]
         assert s.sources(x, y, 10**6) == s.sources(x, y)
         # the box's numbers ("Screenshots: 1/1"), and its details' line, from the same split
         assert [s.info("node", i)["seen"] for i in (1, 2, hud)] == [[1, 1], [0, 1], [0, 1]]

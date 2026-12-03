@@ -7,8 +7,9 @@ import { type ShotRow, screenshotGroups, sourcesTitle } from "@/logic/Screenshot
 import { useAppStore } from "@/store/AppStore";
 import { cn } from "@/utils/Cn";
 
-/** The screenshots that show a spot, best view first, the spot circled on the one picked. Of a map, two lists (user's
- * split): those that show it clearly, then the rest of its area with why; it opens on the first clear one. */
+/** The screenshots that show a spot, best view first; on the one picked the map node's RF-DETR box (its place on that
+ * screenshot), else the spot circled. Of a map, two lists (user's split): those that show it clearly, then the rest of
+ * its area with why; it opens on the first clear one. */
 export function SourcesDialog() {
 	const app = useAppClient();
 	const spot = useAppStore((s) => s.sources);
@@ -89,10 +90,19 @@ export function SourcesDialog() {
 										alt={shot.name}
 										className="h-full w-full object-contain"
 									/>
-									<div
-										className="absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-yellow-300"
-										style={{ left: `${(shot.px / shot.w) * 100}%`, top: `${(shot.py / shot.h) * 100}%` }}
-									/>
+									{shot.box ? (
+										<div
+											data-testid="node-box"
+											className="absolute border-2 border-yellow-300"
+											style={boxStyle(shot.box, shot.w, shot.h)}
+										/>
+									) : (
+										<div
+											data-testid="spot-ring"
+											className="absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-yellow-300"
+											style={{ left: `${(shot.px / shot.w) * 100}%`, top: `${(shot.py / shot.h) * 100}%` }}
+										/>
+									)}
 								</div>
 							)}
 						</div>
@@ -101,4 +111,15 @@ export function SourcesDialog() {
 			</DialogContent>
 		</Dialog>
 	);
+}
+
+/** Where a box (x0, y0, x1, y1 in a screenshot's pixels) lies on the picture, as shares of its width and height. */
+function boxStyle(box: [number, number, number, number], w: number, h: number) {
+	const [x0, y0, x1, y1] = box;
+	return {
+		left: `${(x0 / w) * 100}%`,
+		top: `${(y0 / h) * 100}%`,
+		width: `${((x1 - x0) / w) * 100}%`,
+		height: `${((y1 - y0) / h) * 100}%`,
+	};
 }

@@ -16,6 +16,7 @@ every extra screenshot makes an existing part of the atlas more certain.
 
 from .atlas import (  # noqa: F401
     Atlas,
+    box_corners,
     find_screenshot,
 )
 from .constants import (  # noqa: F401
@@ -57,6 +58,7 @@ from .frame import (  # noqa: F401
     _hud_cache,
     atlas_files,
     capture_time,
+    detector_size,
     hud_mask,
     is_atlas_output,
     is_full_window,
@@ -67,7 +69,9 @@ from .frame import (  # noqa: F401
     png_bytes,
     read_screenshot,
     row_bases,
+    scale_screenshot,
     screenshots_in,
+    time_order,
     write_png,
 )
 from .geometry import (  # noqa: F401

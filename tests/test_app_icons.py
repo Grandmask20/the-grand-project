@@ -194,6 +194,27 @@ def test_art_version_names_the_drawing_and_is_kept_a_while(monkeypatch):
     assert icons.icon_art_version() == "changed" and calls
 
 
+def test_a_citys_deadly_map_boss_icon_is_named_after_its_citadel():
+    """Once the City's type is known (user: "Deadly Map Boss (Copper Citadel)"); a type guessed by look keeps its "?";
+    a City of unknown type, a Hall's icon and other icons keep their label."""
+    boss = {"name": "MapBossSpecial", "label": "Deadly Map Boss (City)", "x": 500.0, "y": 470.0, "bx": 500.0, "by": 494}
+    landmarks = [
+        {"kind": "City", "x": 505.0, "y": 500.0, "status": "kept"},
+        {"kind": "City", "x": 3000.0, "y": 500.0, "status": "kept"},
+        {"kind": "Hall", "x": 1500.0, "y": 500.0, "status": "kept"},
+    ]
+    assert icons.citadel_label(boss, landmarks, {0: ("Faridun", "rf-detr")}) == "Deadly Map Boss (Copper Citadel)"
+    assert icons.citadel_label(boss, landmarks, {0: ("Ezomyte", "look-alike")}) == "Deadly Map Boss (Iron Citadel?)"
+    assert icons.citadel_label(boss, landmarks, {0: ("Vaal", "set")}) == "Deadly Map Boss (Stone Citadel)"
+    assert icons.citadel_label(boss, landmarks, {}) == "Deadly Map Boss (City)"
+    far = dict(boss, bx=2500.0, x=2500.0)  # (no City in reach: the check's label stays)
+    assert icons.citadel_label(far, landmarks, {1: ("Vaal", "set")}) == "Deadly Map Boss (City)"
+    hall = dict(boss, label="Deadly Map Boss (Hall)", bx=1500.0)
+    assert icons.citadel_label(hall, landmarks, {0: ("Vaal", "set")}) == "Deadly Map Boss (Hall)"
+    other = {"name": "MapBoss", "x": 500.0, "y": 470.0}
+    assert icons.citadel_label(other, landmarks, {0: ("Vaal", "set")}) == "Powerful Map Boss"
+
+
 def test_a_ring_is_measured_from_its_hole():
     """Goo reaching further on one side moved the solid part's box, and the picture sat 2-3 px off the hole's middle
     (self review): the centre is the hole's."""

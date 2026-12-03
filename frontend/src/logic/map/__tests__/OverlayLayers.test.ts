@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Geo } from "@/logic/Geo";
+import { mapColours } from "@/logic/map/AtlasLayers";
 import {
 	bookmarkLayer,
 	boxPickedLayer,
@@ -62,13 +63,10 @@ describe("OverlayLayers", () => {
 		expect(icons.layout["icon-size"]).toEqual(boxPickedLayer(geo).layout?.["icon-size" as never]); // (as the ring)
 		expect(icons.filter).toEqual(["in", ["get", "id"], ["literal", ids]]); // (only the picked ones)
 		expect(icons.paint["icon-color"]).toBe("#4da3ff");
-		const [solid] = pickedMapLayers(
-			geo,
-			meta,
-			{ ...style, map_style: "circles", map_col: "#33ccff" },
-			ids,
-		) as never as [L];
-		expect(solid.paint["icon-color"]).toEqual(invertColour("#33ccff"));
+		const circles = { ...style, map_style: "circles" as const, map_col: "#33ccff" };
+		const [solid] = pickedMapLayers(geo, meta, circles, ids) as never as [L];
+		// the map's colour as shown (its state's, else the style's) inverted
+		expect(solid.paint["icon-color"]).toEqual(invertColour(mapColours(meta, circles).mapColour));
 		expect(solid.paint["icon-halo-color"]).toBeUndefined();
 		const [bordered] = pickedMapLayers(
 			geo,

@@ -10,13 +10,21 @@ City types
     are known gets the type that is left ("trio"). Otherwise it takes the type of the most alike
     labelled city in city_refs.npz (colour + edge-direction look of the ground around the city,
     "look-alike"). Faridun is easy to tell by its sand; Vaal vs Ezomyte by look alone is weak, so
-    the trio rule and hand-set types (atlas.city_types, right-click on the map) win over it.
+    the trio rule and hand-set types (atlas.city_types, right-click on the map) win over it. A city RF-DETR's
+    citadel boxes typed (Iron = Ezomyte, Stone = Vaal, Copper = Faridun) has that type ("rf-detr"): only a hand-set
+    type wins over it, and the trio rule counts it as known.
+    On ONE screenshot (screenshot_city_types: the dataset annotator's first pass, the RF-DETR dataset) only the look
+    and "close cities differ" apply; a guess under DK.CITY_LOOK_SURE (detect/constants.py) is reported as unsure.
 
 Potential maps
-    Maps within a few path steps of a City or a Breach stronghold may take on its biome.
+    Maps within a few path steps of a City or a Breach stronghold may take on its biome. On an atlas detected with
+    RF-DETR each map's class (its biome or the city area it lies in, voted over its screenshots) decides instead
+    (predicted_biomes): the city areas, and the ground biomes (grass, desert, water, mountain) the map shows apart.
 """
 
 from __future__ import annotations
+
+from collections.abc import Mapping
 
 import cv2
 import numpy as np
@@ -96,11 +104,119 @@ def city_features(atlas, x: float, y: float, n: int = 3) -> list[np.ndarray]:
         im = atlas.image(f["path"])  # (the screenshot, else its copy)
         if im is None:
             continue
-        X, Y = int(p[0]), int(p[1])
-        win = im[max(0, Y - 220) : Y + 140, max(0, X - 270) : X + 270]
+        win, _whole = city_window(im, p[0], p[1])
         if win.shape[0] >= 200 and win.shape[1] >= 300:
             out.append(window_feature(win))
     return out
+
+
+def city_window(img: np.ndarray, x: float, y: float) -> tuple[np.ndarray, bool]:
+    """Cut the ground window around a city base out of a 1080p screenshot (what window_feature describes).
+
+    Args:
+        img: BGR screenshot (detector pixels, as core.read_screenshot gives).
+        x: x of the city's map node in the screenshot.
+        y: y of the city's map node in the screenshot.
+
+    Returns:
+        (the window, ~540x360 px with the base at the bottom middle; True when it lies wholly inside the screenshot).
+    """
+    X, Y = int(x), int(y)
+    H, W = img.shape[:2]
+    whole = Y - 220 >= 0 and X - 270 >= 0 and Y + 140 <= H and X + 270 <= W
+    return img[max(0, Y - 220) : Y + 140, max(0, X - 270) : X + 270], whole
+
+
+def screenshot_city_types(
+    img: np.ndarray, points: list[tuple[float, float]], known: Mapping[int, str] | None = None
+) -> list[tuple[str, bool]]:
+    """Guess the type of each city seen in ONE screenshot (no atlas: no hand-set types and no trio partners).
+
+    The look-alike part of city_types on a single view: each city's ground window is matched against city_refs.npz,
+    the clearest city (biggest margin between its two best allowed types) is decided first, and cities closer than
+    TRIO_GAP never share a type (screenshot px are about atlas units). A ``known`` city keeps its type, sure, and
+    rules it out for the cities near it.
+
+    Args:
+        img: BGR screenshot in detector pixels (1080p, core.read_screenshot / core.scale_screenshot).
+        points: (x, y) of each city's map node in the screenshot.
+        known: index in ``points`` -> the type that city already has (a citadel's own label).
+
+    Returns:
+        One (type, sure) per point; sure is False when the margin is under DK.CITY_LOOK_SURE, the window is cut off by
+        the screenshot edge, there is nothing to compare with (then the type is TYPES[0]), a city decided before
+        it closer than TRIO_GAP, whose type ruled one out, is unsure itself, or the cities closer than TRIO_GAP
+        took every type (contradictory labels: any type is a guess).
+    """
+    from grand_project.detect import constants as DK  # (here: the detector package imports this module)
+
+    n = len(points)
+    out: list[tuple[str, bool] | None] = [None] * n
+    for k, typ in (known or {}).items():
+        if typ in TYPES:
+            out[k] = (typ, True)
+    dist: list[list[float] | None] = [None] * n
+    whole = [False] * n
+    for k, (x, y) in enumerate(points):
+        if out[k] is not None:
+            continue
+        win, whole[k] = city_window(img, x, y)
+        if win.shape[0] >= 8 and win.shape[1] >= 8:
+            dist[k] = look_distances([window_feature(win)])
+    P = np.array(points, float).reshape(-1, 2)
+    D = np.hypot(P[:, None, 0] - P[None, :, 0], P[:, None, 1] - P[None, :, 1])
+    while True:
+        best = None
+        for k in range(n):
+            if out[k] is not None:
+                continue
+            near = [j for j in np.nonzero(D[k] < TRIO_GAP)[0] if j != k and out[j]]
+            taken = {out[j][0] for j in near}
+            al = [t for t in TYPES if t not in taken]
+            # every type taken by a close city: the labels around it contradict each other, so its type is a guess
+            stuck = not al
+            al = al or list(TYPES)
+            # the neighbours that narrowed the choice (none when every type was taken): their doubt carries over
+            leaned = near if len(al) < len(TYPES) else []
+            if dist[k] is None:
+                cand = (-1.0, k, al[0], leaned, stuck)
+            else:
+                ds = sorted((dist[k][TYPES.index(t)], t) for t in al)
+                cand = (ds[1][0] - ds[0][0] if len(ds) > 1 else 9.0, k, ds[0][1], leaned, stuck)
+            if best is None or cand[0] > best[0]:
+                best = cand
+        if best is None:
+            break
+        margin, k, t, leaned, stuck = best
+        sure = (
+            not stuck
+            and dist[k] is not None
+            and whole[k]
+            and margin >= DK.CITY_LOOK_SURE
+            and all(out[j][1] for j in leaned)
+        )
+        out[k] = (t, bool(sure))
+    return [o for o in out if o is not None]
+
+
+def landmark_city_types(img: np.ndarray, landmarks: list[dict]) -> dict[int, tuple[str, bool]]:
+    """The type of every City among one screenshot's landmarks: its own ``city_type`` when it has one (sure), else
+    the look-alike guess of screenshot_city_types.
+
+    Args:
+        img: BGR screenshot in detector pixels.
+        landmarks: landmark dicts with "kind", "x", "y" and maybe "city_type" (screenshot px).
+
+    Returns:
+        Index in landmarks -> (type, sure), for the City landmarks only.
+    """
+    found = [i for i, lm in enumerate(landmarks) if lm.get("kind") == "City"]
+    if not found:
+        return {}
+    # the typed cities take part as known ones: a guess next to one never takes its type
+    known = {j: str(landmarks[i]["city_type"]) for j, i in enumerate(found) if landmarks[i].get("city_type") in TYPES}
+    points = [(float(landmarks[i]["x"]), float(landmarks[i]["y"])) for i in found]
+    return dict(zip(found, screenshot_city_types(img, points, known), strict=True))
 
 
 def _load_refs():
@@ -184,17 +300,19 @@ def _near(items: list[dict], x, y, gap=SAME_CITY):
 def city_types(atlas, cities: list[dict], compute_missing=True) -> list[tuple[str, str]]:
     """Decide the type (Ezomyte / Vaal / Faridun) of each city.
 
-    Hand-set types win; then the trio rule runs until nothing more follows; then the clearest look-alike
-    (biggest margin between its two best allowed types) is decided next, and the trio rule runs again.
-    Look-alike distances are cached in atlas.city_auto (computed for new cities when allowed).
+    Hand-set types win; then the type RF-DETR's citadel boxes gave a city (its "city_type": the atlas-wide check's
+    vote); then the trio rule runs until nothing more follows; then the clearest look-alike (biggest margin between
+    its two best allowed types) is decided next, and the trio rule runs again. Look-alike distances are cached in
+    atlas.city_auto (computed for new cities when allowed).
 
     Args:
         atlas: the core.Atlas (uses atlas.city_types and atlas.city_auto; city_auto may grow).
-        cities: city dicts with "x", "y" in atlas units.
+        cities: city dicts with "x", "y" in atlas units, and "city_type" when RF-DETR typed them.
         compute_missing: True to compute look-alike distances for cities without a cached one.
 
     Returns:
-        One (type, how) per city; how is "set" (by hand), "trio" or "look-alike"; ("", "") when undecided.
+        One (type, how) per city; how is "set" (by hand), "rf-detr", "trio" or "look-alike"; ("", "") when
+        undecided.
     """
     n = len(cities)
     out: list[tuple[str, str] | None] = [None] * n
@@ -203,6 +321,9 @@ def city_types(atlas, cities: list[dict], compute_missing=True) -> list[tuple[st
         s = _near(atlas.city_types, c["x"], c["y"])
         if s:
             out[k] = (s["type"], "set")
+            continue
+        if c.get("city_type") in TYPES:
+            out[k] = (c["city_type"], "rf-detr")
             continue
         a = _near(atlas.city_auto, c["x"], c["y"])
         if a is None and compute_missing:
@@ -459,19 +580,42 @@ def square_buttons(img) -> list[dict]:
         if mx < BUTTON_FRAME:
             return out
         r[max(0, y - h) : y + h, max(0, x - w) : x + w] = 0
-        c = g[y + 14 - BUTTON_EDGE : y + h - 14 + BUTTON_EDGE, x + 14 - BUTTON_EDGE : x + w - 14 + BUTTON_EDGE]
-        best, kind = -1.0, "unknown"
-        for k, sy in R["symbols"].items():
-            if c.shape[0] < sy.shape[0] or c.shape[1] < sy.shape[1]:
-                continue
-            v = float(cv2.matchTemplate(c, sy, cv2.TM_CCOEFF_NORMED).max())
-            if v > best:
-                best, kind = v, k
-        if best < BUTTON_SYMBOL:
-            if mx < 0.9:  # a weak frame with no known symbol: not a button
-                continue
-            kind = "unknown"
+        kind, best = name_button(g, x + w / 2, y + h / 2)
+        if kind == "unknown" and mx < 0.9:
+            continue  # a weak frame with no known symbol: not a button
         out.append({"kind": kind, "x": x + w / 2, "y": y + h / 2, "frame": round(mx, 3), "symbol": round(best, 3)})
+
+
+def name_button(img, x: float, y: float, margin: int = BUTTON_EDGE) -> tuple[str, float]:
+    """Name the square framed button centred at (x, y) by the symbol inside its frame.
+
+    The one naming step of the buttons, wherever they were found: ``square_buttons`` finds them by their frame, the
+    RF-DETR detector by its ``reveal_button`` class (a centre a few px off: a wider ``margin``; measured on the 195
+    buttons of the dataset screenshots, a 16 px search names every button up to 16 px off, never as another kind).
+
+    Args:
+        img: the screenshot (BGR or grey, 1080p).
+        x: the button's centre x in screen px.
+        y: the button's centre y in screen px.
+        margin: px around the symbol's place the symbol is searched within.
+
+    Returns:
+        (kind, score): kind "lock", "ship" (a symbol of ``_button_refs``) or "unknown" when no symbol scores
+        ``BUTTON_SYMBOL``; score the best symbol match (-1 when the button is too near the screenshot's edge).
+    """
+    R = _button_refs()
+    h, w = R["frame"].shape
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    left, top = int(round(x - w / 2)), int(round(y - h / 2))
+    c = g[max(0, top + 14 - margin) : top + h - 14 + margin, max(0, left + 14 - margin) : left + w - 14 + margin]
+    best, kind = -1.0, "unknown"
+    for k, sy in R["symbols"].items():
+        if c.shape[0] < sy.shape[0] or c.shape[1] < sy.shape[1]:
+            continue
+        v = float(cv2.matchTemplate(c, sy, cv2.TM_CCOEFF_NORMED).max())
+        if v > best:
+            best, kind = v, k
+    return (kind if best >= BUTTON_SYMBOL else "unknown"), best
 
 
 def locks_in(img) -> list[tuple[float, float]]:
@@ -984,12 +1128,85 @@ def near_city(
     return out
 
 
+def predicted_biomes(
+    nodes: list[dict],
+    paths: list[dict],
+    cities: list[tuple[float, float, str]],
+    blocked: dict[int, str],
+    snap: float = 90.0,
+    unique_ok: tuple = ("Vaal city",),
+) -> tuple[dict[int, tuple[str, int]], dict[int, str], set[int]]:
+    """The biomes RF-DETR's node classes give the maps (the atlas-wide check's vote, a final map node's "node_class").
+
+    A map of a city-area class is in that city type's area, a City's own map always (the dataset's rule: the
+    citadel's own map included), others unless they are never city maps (`blocked`, user's rules; a Unique map in a
+    Vaal city is the exception). Steps count the path steps from a citadel's own map through maps of its area (a
+    Unique map is taken, not walked through, as in potential_maps); a map of the area no such path reaches (its
+    citadel not seen yet) gets 1.
+
+    Args:
+        nodes: map node dicts with "x", "y", "status" and "node_class" ("" or missing: no class).
+        paths: path dicts with "a", "b" (indices into nodes).
+        cities: (x, y, label) of every live City, label "<type> city" (or "City" when its type is unknown).
+        blocked: map node index -> reason it is never a city map (blocked_maps).
+        snap: a City's own map is the nearest live map this close to it (atlas units).
+        unique_ok: city labels whose area may hold a Unique map.
+
+    Returns:
+        (map node index -> (city label, steps), map node index -> ground biome "grass" / "desert" / "water" /
+        "mountain", the indices of the live maps that have a class).
+    """
+    from grand_project.detect import labels as DL  # (here: the detector package imports this module)
+
+    alive = np.array([n.get("status") != "removed" for n in nodes], bool)
+    pts = np.array([[n["x"], n["y"]] for n in nodes], float).reshape(-1, 2)
+    classed = {v for v, n in enumerate(nodes) if alive[v] and n.get("node_class")}
+    own: dict[int, str] = {}  # a City's own map -> its label
+    for x, y, label in cities:
+        v, d = nearest_map(pts, alive, x, y)
+        if label != "City" and d <= snap:
+            own[v] = label
+    ground: dict[int, str] = {}
+    area: dict[int, str] = {}
+    for v in sorted(classed):
+        cls = nodes[v]["node_class"]
+        if biome := DL.biome(cls):
+            ground[v] = biome
+        elif typ := DL.city_type(cls):
+            label, why = f"{typ} city", blocked.get(v)
+            if why is None or own.get(v) == label or (why == "Unique map" and label in unique_ok):
+                area[v] = label
+    for v, label in own.items():
+        if v in classed:
+            area[v] = label
+    adj: dict[int, set[int]] = {}
+    for p in paths:
+        a, b = p["a"], p["b"]
+        if alive[a] and alive[b]:
+            adj.setdefault(a, set()).add(b)
+            adj.setdefault(b, set()).add(a)
+    steps = {v: 0 for v, label in own.items() if area.get(v) == label}
+    todo = list(steps)
+    while todo:
+        nxt = []
+        for v in todo:
+            if steps[v] and blocked.get(v) == "Unique map":
+                continue  # taken, not walked through
+            for w in sorted(adj.get(v, ())):
+                if w not in steps and area.get(w) == area[v]:
+                    steps[w] = steps[v] + 1
+                    nxt.append(w)
+        todo = nxt
+    return {v: (label, steps.get(v, 1)) for v, label in area.items()}, ground, classed
+
+
 def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
     """Work out the city / stronghold biomes of an atlas (the app's model and map use it).
 
     In order (as the old window did: add_locks, rebuild_cities, apply_biome_edits): locked Breach
     strongholds from the hand icons, city types, the maps each City or unlocked stronghold may cover, then the
-    biomes drawn by hand on top.
+    biomes drawn by hand on top. Where RF-DETR classed a map (predicted_biomes), its class decides its city area,
+    not the guess from the paths and the ground (user); a stronghold's area stays the guess (no class of its own).
 
     Args:
         atlas: The atlas.
@@ -1002,7 +1219,8 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
         each hand icon that had none, "locked": indices of locked strongholds in those landmarks, "city_type":
         landmark index -> (type, how), "blocked": map node index -> why it is not a city map, "icon_node": icon
         index -> its map node index, "near_city": map node index -> (biome label, steps) for maps on / next to a
-        city biome}.
+        city biome, "predicted": the map nodes whose city area RF-DETR's class gave (not painted over by hand),
+        "ground": map node index -> its RF-DETR ground biome ("grass", "desert", "water", "mountain")}.
     """
     import math
 
@@ -1052,6 +1270,17 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
     live = [L[i] for i in alive if i not in locked] + [L[i] for i in locked]
     blocked = blocked_maps(V["nodes"], V["icons"], live, icon_node)
     potential = potential_maps(V["nodes"], V["paths"], src, ground=ground, blocked=blocked) if src else {}
+    cities_at = [c for c in src if c[2] != "Breach stronghold"]
+    by_class, ground_of, classed = predicted_biomes(V["nodes"], V["paths"], cities_at, blocked)
+    for v in classed:  # a classed map's city area is its class's; its stronghold area stays
+        lab, st = potential.pop(v, ("", 0))
+        keep = [part for part in lab.split(" / ") if part and "city" not in part.lower()]
+        if v in by_class:
+            city, st = by_class[v]
+            keep = [city, *keep]
+        if keep:
+            potential[v] = (" / ".join(keep), st)
+    painted: set[int] = set()  # maps whose biome a hand edit or a kept one set
     edits = getattr(atlas, "biome_edits", []) or []
     # biomes a Re-check left as they were (you unticked Biomes: app.recheck_choices), each on its map's spot; the
     # hand-drawn ones go on top
@@ -1064,6 +1293,7 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
             for i in tree.query_ball_point([k["x"], k["y"]], 20.0):
                 if V["nodes"][int(i)].get("status") == "removed":
                     continue
+                painted.add(int(i))
                 if k["biome"]:
                     potential[int(i)] = (k["biome"], 0)
                 else:
@@ -1073,6 +1303,7 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
                 # all of them: of two map nodes on one spot (a map seen twice) only one took the edit, and the other
                 # kept its biome (user: painting "no biome" didn't stick on some maps)
                 for i in tree.query_ball_point(q, 20.0):
+                    painted.add(int(i))
                     if e["biome"]:
                         potential[int(i)] = (e["biome"], 0)
                     else:
@@ -1086,4 +1317,6 @@ def biomes(atlas, V: dict, ground=None, kept: bool = True) -> dict:
         "blocked": blocked,
         "icon_node": icon_node,
         "near_city": near,
+        "predicted": set(by_class) - painted,
+        "ground": ground_of,
     }
