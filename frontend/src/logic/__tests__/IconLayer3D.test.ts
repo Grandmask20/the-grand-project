@@ -22,10 +22,10 @@ const picture = () => {
 	return c;
 };
 
-function layer(load = vi.fn(async (_name: string) => picture() as CanvasImageSource | null)) {
+function layer(load = vi.fn(async (_name: string) => picture() as CanvasImageSource | null), rooms = {}) {
 	const { map } = fakeMap();
 	const { gl, called, draws } = fakeGl();
-	const l = new IconLayer3D(1e-4, load);
+	const l = new IconLayer3D(1e-4, load, rooms);
 	l.onAdd(map as never, gl);
 	return { l, gl, called, draws, load, map };
 }
@@ -42,6 +42,16 @@ describe("IconLayer3D", () => {
 		expect(called("texImage2D").length).toBeGreaterThan(0); // their pictures, in one texture
 		await l.setIcons([icon(4, "Breach")]);
 		expect(load).toHaveBeenCalledTimes(2); // known already
+	});
+
+	it("a type whose ring reaches past the plain one stands that much bigger (user: its ring kept whole)", async () => {
+		const { l, gl, called } = layer(undefined, { MapBossSpecial: 1.5 });
+		await l.setIcons([icon(1, "Breach"), icon(2, "MapBossSpecial")]);
+		l.render(gl, frame);
+		const data = called("bufferData").at(-1)?.args[1] as Float32Array;
+		const corner = (i: number) => [data[i * 12 + 2], data[i * 12 + 3]];
+		expect(corner(0)).toEqual([-1, -1]); // Breach
+		expect(corner(6)).toEqual([-1.5, -1.5]); // the deadly boss, its first corner
 	});
 
 	it("an older set whose pictures come in late is never drawn over a newer one", async () => {

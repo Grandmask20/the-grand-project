@@ -35,6 +35,16 @@ async function sub(user: ReturnType<typeof menu>["user"], name: RegExp | string)
 }
 
 describe("MapMenu", () => {
+	it("the choice made is said in the Log tab, then what it was on (a map's title has a colon of its own: app check)", async () => {
+		const { user, calls } = menu({ ...nodeInfo, kind: "node" }, false, { "POST /api/log": { ok: true } });
+		await user.click(screen.getByRole("menuitem", { name: "Screenshots of this spot" }));
+		await waitFor(() =>
+			expect(calls.filter((c) => c.path === "/api/log").map((c) => c.body)).toEqual([
+				{ lines: [`Right-click menu: Screenshots of this spot (on ${nodeInfo.title})`] },
+			]),
+		);
+	});
+
 	it("on empty ground: a bookmark or the screenshots of the spot", async () => {
 		const { user } = menu(null);
 		expect(screen.queryByText("I'm here")).toBeNull();
@@ -42,10 +52,82 @@ describe("MapMenu", () => {
 		expect(useAppStore.getState().bookmarkEdit).toMatchObject({ id: null, x: 1, y: 2, group: "Other" });
 	});
 
-	it("shows the screenshots of the spot", async () => {
+	it("shows the screenshots of the spot: on no map its area alone", async () => {
 		const { user } = menu(null);
 		await user.click(screen.getByRole("menuitem", { name: "Screenshots of this spot" }));
-		expect(useAppStore.getState().sources).toEqual([1, 2]);
+		expect(useAppStore.getState().sources).toEqual({ at: [1, 2], map: null });
+	});
+
+	it("on a map: its own screenshots, from its spot (split into clear and the rest of its area, as its box's: user)", async () => {
+		const { user } = menu({ ...nodeInfo, kind: "node" });
+		await user.click(screen.getByRole("menuitem", { name: "Screenshots of this spot" }));
+		expect(useAppStore.getState().sources).toEqual({ at: [nodeInfo.x, nodeInfo.y], map: nodeInfo.id });
+	});
+
+	it("on a bookmark: the screenshots of its own spot (its pin is drawn above it: app check)", async () => {
+		const { user } = menu(bookmark);
+		await user.click(screen.getByRole("menuitem", { name: "Screenshots of this spot" }));
+		expect(useAppStore.getState().sources).toEqual({ at: [bookmark.x, bookmark.y], map: null });
+	});
+
+	it("on a map: its tip on top of the menu (user: the tip and the menu, a small left-click + gear)", async () => {
+		const withIcons = {
+			...nodeInfo,
+			icons: [
+				{ name: "Breach", label: "Breach" },
+				{ name: "Delirium", label: "Delirium" },
+			],
+			connected: [11, 13, 14],
+		};
+		menu(withIcons);
+		const tip = await screen.findByText("Map #12");
+		const card = tip.closest(".poe-hdr")?.parentElement as HTMLElement;
+		expect(card.querySelector(".poe-hdr-magic")).not.toBeNull(); // (two icons: magic)
+		expect(card).toHaveTextContent("Paths: 3");
+		expect(card).toHaveTextContent("Delirium");
+		expect(screen.getByRole("menuitem", { name: "Bookmark this…" })).toBeInTheDocument();
+	});
+
+	it("on an icon: no I'm here or Route here; bookmarked, Go to map instead of its bookmark (user)", async () => {
+		const icon = {
+			kind: "icon" as const,
+			id: 4,
+			title: "Hideout",
+			lines: [],
+			x: 440,
+			y: 176,
+			node: 12,
+			icon: "Hideout",
+		};
+		menu(icon);
+		expect(await screen.findByRole("menuitem", { name: "Bookmark this…" })).toBeInTheDocument();
+		expect(screen.queryByRole("menuitem", { name: "I'm here" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "Route here" })).toBeNull();
+	});
+
+	it("on a bookmarked icon: Go to map", async () => {
+		const icon = {
+			kind: "icon" as const,
+			id: 4,
+			title: "Hideout",
+			lines: [],
+			x: 440,
+			y: 176,
+			node: 12,
+			icon: "Hideout",
+			bookmark: 3,
+			bookmark_of: { id: 3, name: "Hideout", group: "Other", note: "" },
+		};
+		menu(icon);
+		expect(await screen.findByRole("menuitem", { name: "Go to map #12" })).toBeInTheDocument();
+		expect(screen.queryByRole("menuitem", { name: "Edit bookmark…" })).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "Remove bookmark" })).toBeNull();
+	});
+
+	it("on empty ground: no tip", async () => {
+		menu(null);
+		expect(await screen.findByRole("menuitem", { name: "Add bookmark here…" })).toBeInTheDocument();
+		expect(document.querySelector(".poe-hdr")).toBeNull();
 	});
 
 	it("on a map: bookmark it with its suggested name", async () => {
@@ -301,5 +383,14 @@ describe("MapMenu", () => {
 			expect(screen.queryByRole("menuitem", { name: "Add here" })).toBeNull();
 			view.unmount();
 		}
+	});
+
+	it("while the timelapse is open: no edit, route or position (they'd conflict: user), the spot's screenshots stay", () => {
+		useAppStore.setState({ replay: { plan: {} as never, pos: 0, playing: false, recording: false } });
+		menu({ ...nodeInfo, kind: "node" });
+		for (const edit of [/Bookmark this/, /Delete map/, /This map is a/, "Route here", "I'm here"])
+			expect(screen.queryByRole("menuitem", { name: edit })).toBeNull();
+		expect(screen.getByRole("menuitem", { name: "Screenshots of this spot" })).toBeInTheDocument();
+		useAppStore.setState({ replay: null });
 	});
 });

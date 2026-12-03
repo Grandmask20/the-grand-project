@@ -29,6 +29,53 @@ describe("FileBrowserDialog", () => {
 		await waitFor(() => expect(useAppStore.getState().filePick).toBeNull());
 	});
 
+	it("a listing that comes while you're in the folder box leaves it as it is (CI: it landed before the typing)", async () => {
+		let release: () => void = () => {};
+		const late = new Promise<void>((r) => {
+			release = r;
+		});
+		const { user } = renderWithApp(<FileBrowserDialog />, {
+			"GET /api/fs": async () => {
+				await late; // the start folder answers once you're in the box, before you type
+				return home;
+			},
+		});
+		act(() =>
+			useAppStore
+				.getState()
+				.pickFiles({ title: "Add atlas screenshots", folders: false, multiple: true, onPick: vi.fn() }),
+		);
+		const box = screen.getByRole("textbox", { name: "Folder" });
+		await user.click(box);
+		await act(async () => release());
+		expect(box).toHaveValue(""); // (it wrote the start folder there, and the typing went after it)
+		await user.type(box, "/home/me/shots");
+		expect(box).toHaveValue("/home/me/shots");
+	});
+
+	it("left untyped, the folder box shows the folder listed meanwhile", async () => {
+		let release: () => void = () => {};
+		const late = new Promise<void>((r) => {
+			release = r;
+		});
+		const { user } = renderWithApp(<FileBrowserDialog />, {
+			"GET /api/fs": async () => {
+				await late;
+				return home;
+			},
+		});
+		act(() =>
+			useAppStore
+				.getState()
+				.pickFiles({ title: "Add atlas screenshots", folders: false, multiple: true, onPick: vi.fn() }),
+		);
+		const box = screen.getByRole("textbox", { name: "Folder" });
+		await user.click(box);
+		await act(async () => release());
+		await user.tab(); // (left without typing)
+		await waitFor(() => expect(box).toHaveValue(home.path));
+	});
+
 	it("a folder typed before the first listing comes is kept, and Enter opens it (CI: the listing wrote over it)", async () => {
 		const shots = { ...home, path: "/home/me/shots", parent: "/home/me", entries: [home.entries[1]] };
 		let release: () => void = () => {};

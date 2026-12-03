@@ -7,7 +7,7 @@ describe("RouteProgress (a route tracked, as a card)", () => {
 		// a branch: 1 → 2 → 3, back through 2, on to 4 (2 counted once)
 		render(<RouteProgress path={[1, 2, 3, 2, 4]} at={2} />);
 		expect(screen.getByText("map #1 → map #4")).toBeInTheDocument();
-		expect(screen.getByText(/4 maps · 1 left/)).toBeInTheDocument();
+		expect(screen.getByText(/4 maps · 2 left/)).toBeInTheDocument(); // (3, the one you're on, and 4)
 		expect(screen.getByRole("progressbar", { name: "How far along the route" })).toHaveAttribute("aria-valuenow", "67");
 	});
 

@@ -11,6 +11,18 @@ from .constants import EDIT_SAME, EDIT_SPOT, MAP_EDIT_REACH, MAP_ICON_REACH
 
 
 def view_model(atlas: core.Atlas) -> dict:
+    """Builds what the map shows of an open atlas (view_model_of its saved form).
+
+    Args:
+        atlas: The open atlas.
+
+    Returns:
+        As view_model_of.
+    """
+    return view_model_of(atlas.to_json())
+
+
+def view_model_of(j: dict) -> dict:
     """Builds what the map shows: nodes / paths / landmarks / icons, the atlas-wide result when there is one.
 
     An atlas made before atlas_finalize existed has no atlas-wide result; its raw map nodes and paths are
@@ -18,12 +30,12 @@ def view_model(atlas: core.Atlas) -> dict:
     user's map edits (maps deleted or added) and landmark edits are applied on top.
 
     Args:
-        atlas: The open atlas.
+        j: The atlas as saved in its file (core.Atlas.to_json): an atlas that isn't open is counted from its file
+            the same way (atlas_counts).
 
     Returns:
         A dict with "nodes", "paths", "landmarks", "icons", "frames" (lists of dicts) and "stats" (dict).
     """
-    j = atlas.to_json()
     fin = j.get("final")
     if fin:
         nodes, landmarks = fin["nodes"], fin["landmarks"]
@@ -60,8 +72,8 @@ def view_model(atlas: core.Atlas) -> dict:
         ]
         landmarks = [dict(lm, status="kept") for lm in j["landmarks"]]
     icons = fin["icons"] if fin and "icons" in fin else [i for i in j.get("icons", []) if i["name"] != "LostTower"]
-    nodes, icons = apply_map_edits(nodes, icons, getattr(atlas, "map_edits", []))
-    landmarks = apply_landmark_edits(landmarks, getattr(atlas, "landmark_edits", []))
+    nodes, icons = apply_map_edits(nodes, icons, j.get("map_edits") or [])
+    landmarks = apply_landmark_edits(landmarks, j.get("landmark_edits") or [])
     return {
         "nodes": nodes,
         "paths": paths,
@@ -69,6 +81,29 @@ def view_model(atlas: core.Atlas) -> dict:
         "icons": icons,
         "frames": j["frames"],
         "stats": (fin or {}).get("stats", {}),
+    }
+
+
+def atlas_counts(V: dict) -> dict[str, int]:
+    """Count what the map shows of a view model: each map, path, icon and landmark once.
+
+    The one count behind every number of maps (icons, ...) the app gives: the top bar, the Saved atlases cards, the
+    Log's opening line and a job's before / after (user's rule: "every count should ofcourse be the same, and be non
+    duplicates"). They were counted three ways: the opening line every map the atlas-wide check ever listed, the
+    ones it removed (duplicates joined, ghosts) too, the cards the check's own count, without the maps you deleted or
+    added by hand since: 14135, 9064 and 9063 on one atlas.
+
+    Args:
+        V: A view model (view_model / view_model_of), or the empty one of an atlas whose model isn't built yet.
+
+    Returns:
+        {"maps", "paths", "icons", "landmarks"}: the ones removed left out.
+    """
+    return {
+        "maps": sum(1 for n in V["nodes"] if n.get("status") != "removed"),
+        "paths": len(V["paths"]),
+        "icons": len(V["icons"]),
+        "landmarks": sum(1 for lm in V["landmarks"] if not str(lm.get("status", "")).startswith("removed")),
     }
 
 

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setAtlasGen } from "@/api/Http";
 import { TopBar } from "@/components/layout/TopBar";
 import { TimelapseTab } from "@/components/replay/TimelapseTab";
-import { useAppStore } from "@/store/AppStore";
+import { TIMELAPSE_OPEN, useAppStore } from "@/store/AppStore";
 import { atlases, state } from "@/test/Fixtures";
 import { renderWithApp, resetStore } from "@/test/RenderWithApp";
 
@@ -68,9 +68,19 @@ describe("TopBar", () => {
 		expect(screen.getByRole("button", { name: "Route" })).toHaveAttribute("aria-pressed", "true");
 		act(() => useAppStore.getState().setReplay({} as never));
 		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
-		expect(screen.getByRole("button", { name: "Route" })).toBeDisabled();
+		// greyed out but still reached by mouse and keyboard, saying why in the app's words: in its tip, and as a note
+		// when used (it was only greyed out, no reason: app check; out of the keyboard's reach: CodeRabbit)
+		const route = screen.getByRole("button", { name: "Route" });
+		expect(route).toHaveAttribute("aria-disabled", "true");
+		expect(route).not.toHaveAttribute("disabled");
+		expect(route).toHaveAttribute("title", TIMELAPSE_OPEN);
+		await user.click(route);
+		expect(useAppStore.getState()).toMatchObject({ mode: { kind: "normal" }, error: TIMELAPSE_OPEN, errorBrief: true });
+		expect(screen.getByRole("button", { name: "Select" })).not.toHaveAttribute("aria-disabled");
 		act(() => useAppStore.getState().setMode({ kind: "route", from: null }));
 		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
+		act(() => useAppStore.getState().setReplay(null));
+		expect(screen.getByRole("button", { name: "Route" })).toHaveAttribute("title", expect.stringMatching(/^Route/));
 	});
 
 	it("quitting asks first", async () => {
@@ -126,8 +136,32 @@ describe("TimelapseTab", () => {
 		await waitFor(() => expect(useAppStore.getState().replay).toMatchObject({ pos: 4, playing: false }));
 		expect(tab).toHaveAttribute("aria-pressed", "true");
 		await user.click(tab);
-		expect(useAppStore.getState().replay).toBeNull();
-		await waitFor(() => expect(calls.some((c) => c.path === "/api/replay/close")).toBe(true));
+		await waitFor(() => expect(useAppStore.getState().replay).toBeNull());
+		expect(calls.some((c) => c.path === "/api/replay/close")).toBe(true);
+	});
+
+	it("a click while its close waits on the app is carried out after it: closed, then opened again (CodeRabbit)", async () => {
+		let answer: (v: unknown) => void = () => {};
+		const { user, calls } = renderWithApp(<TimelapseTab />, {
+			"POST /api/replay/open": plan,
+			"POST /api/replay/close": () => new Promise((r) => (answer = r)),
+		});
+		const tab = screen.getByRole("button", { name: /Timelapse/ });
+		await user.click(tab);
+		await waitFor(() => expect(useAppStore.getState().replay).not.toBeNull());
+		await user.click(tab); // (closing: the app's answer not in yet)
+		await user.click(tab); // (decided once that close is done: it was closed, so open)
+		expect(calls.filter((c) => c.path.startsWith("/api/replay/")).map((c) => c.path)).toEqual([
+			"/api/replay/open",
+			"/api/replay/close",
+		]); // (the second click asked nothing yet)
+		await act(async () => answer({ ok: true }));
+		await waitFor(() => expect(useAppStore.getState().replay).not.toBeNull());
+		expect(calls.filter((c) => c.path.startsWith("/api/replay/")).map((c) => c.path)).toEqual([
+			"/api/replay/open",
+			"/api/replay/close",
+			"/api/replay/open",
+		]);
 	});
 
 	it("none for an atlas without screenshots", () => {

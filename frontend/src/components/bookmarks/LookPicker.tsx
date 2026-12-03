@@ -206,7 +206,11 @@ export function LookPicker({
 							aria-pressed={icon === p.name}
 							aria-label={p.label}
 							title={p.label}
-							onClick={() => onIcon(p.name)}
+							onClick={() => {
+								onIcon(p.name);
+								// a picture picked while the colour is the standard one: none (its own ring): user
+								if (!colour && !plain) onPlain(true);
+							}}
 							className={cn(
 								"flex h-8 items-center justify-center rounded",
 								icon === p.name ? "bg-accent ring-1 ring-gold" : "hover:bg-accent",

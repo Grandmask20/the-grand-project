@@ -8,28 +8,49 @@ interface Props {
 	onChange: (value: string) => void;
 	options: string[];
 	placeholder?: string;
+	autoFocus?: boolean;
 }
 
 /**
  * A text box with a dropdown of choices, like the old window's combobox (user: the bookmark group was a plain
- * text box): pick one from the list, or type a new one. Typing narrows the list.
+ * text box): pick one from the list, or type a new one. Typing narrows the list. Open, the list takes the next Esc and
+ * a press anywhere else first, closing (user: in Bookmark all, Esc closed the whole dialog): it hears them on the
+ * window as they start, before the dialog it is in does, marks the Esc used, and stops a press outside that dialog
+ * (which would close it). The dialog knew about the list before (self review).
  */
-export function ComboInput({ id, value, onChange, options, placeholder }: Props) {
+export function ComboInput({ id, value, onChange, options, placeholder, autoFocus }: Props) {
 	const [open, setOpen] = useState(false);
 	const [typed, setTyped] = useState(false);
 	const box = useRef<HTMLDivElement>(null);
 
-	useEffect(() => {
-		if (!open) return;
-		const away = (e: PointerEvent) => {
-			if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-		};
-		document.addEventListener("pointerdown", away);
-		return () => document.removeEventListener("pointerdown", away);
-	}, [open]);
-
 	const q = value.trim().toLowerCase();
 	const shown = typed && q ? options.filter((o) => o.toLowerCase().includes(q)) : options;
+	const listed = open && shown.length > 0;
+
+	useEffect(() => {
+		if (!listed) return;
+		const key = (e: KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			e.preventDefault(); // (used: the dialog and the map leave it)
+			setOpen(false);
+		};
+		const press = (e: PointerEvent) => {
+			const at = e.target as Node;
+			if (box.current?.contains(at)) return;
+			setOpen(false);
+			const layer = box.current?.closest("[role='dialog']");
+			if (layer && !layer.contains(at)) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		};
+		window.addEventListener("keydown", key, true);
+		window.addEventListener("pointerdown", press, true);
+		return () => {
+			window.removeEventListener("keydown", key, true);
+			window.removeEventListener("pointerdown", press, true);
+		};
+	}, [listed]);
 
 	return (
 		<div ref={box} className="relative">
@@ -37,6 +58,7 @@ export function ComboInput({ id, value, onChange, options, placeholder }: Props)
 				id={id}
 				value={value}
 				placeholder={placeholder}
+				autoFocus={autoFocus}
 				autoComplete="off"
 				onChange={(e) => {
 					onChange(e.target.value);
@@ -47,9 +69,6 @@ export function ComboInput({ id, value, onChange, options, placeholder }: Props)
 					if (e.key === "ArrowDown") {
 						setTyped(false);
 						setOpen(true);
-					} else if (e.key === "Escape" && open) {
-						e.stopPropagation();
-						setOpen(false);
 					}
 				}}
 				className="pr-8"
@@ -65,7 +84,7 @@ export function ComboInput({ id, value, onChange, options, placeholder }: Props)
 			>
 				<ChevronDownIcon className="size-4" />
 			</button>
-			{open && shown.length > 0 && (
+			{listed && (
 				<ul className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto poe-panel poe-panel-sm py-1 shadow-lg">
 					{shown.map((o) => (
 						<li key={o}>

@@ -36,7 +36,26 @@ describe("looks", () => {
 		await user.click(screen.getByRole("button", { name: "#ef4444" }));
 		await user.click(await screen.findByRole("button", { name: "Breach" }));
 		await user.click(screen.getByRole("button", { name: "triangle" })); // a plain symbol (user: "utf icons")
-		expect(picked).toEqual(["colour #ef4444", "plain false", "icon Breach", "icon sym:triangle"]);
+		// (the props stay as given: with the standard colour, a picture picked sets the colour to none: user)
+		expect(picked).toEqual(["colour #ef4444", "plain false", "icon Breach", "plain true", "icon sym:triangle"]);
+	});
+
+	it("a picture picked with a colour of its own keeps that colour", async () => {
+		const picked: string[] = [];
+		const { user } = renderWithApp(
+			<LookPicker
+				colour="#ef4444"
+				icon=""
+				plain={false}
+				onColour={(c) => picked.push(`colour ${c}`)}
+				onIcon={(i) => picked.push(`icon ${i}`)}
+				onPlain={(p) => picked.push(`plain ${p}`)}
+				fallback={{ colour: "#c8a45c", from: "the group's" }}
+			/>,
+			{ "GET /api/types": types },
+		);
+		await user.click(await screen.findByRole("button", { name: "Breach" }));
+		expect(picked).toEqual(["icon Breach"]);
 	});
 
 	it("a bookmark's pen: its look sent with the edit, and kept when the edit didn't know it", async () => {

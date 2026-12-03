@@ -147,6 +147,9 @@ TERRAIN_PIXELS = 40_000_000  # stitched map size limit
 
 
 SAME_SPOT = 28.0  # atlas units: a bookmark this close to a thing IS that thing's bookmark
+# screen px: a click picks a shown path this near the mouse (query._pick_path), and the hover finds one as near (the
+# page reads it from the meta: one reach for both, user's rule; the hover looked only 4 px out)
+PICK_PATH_PX = 7.0
 BOOKMARK_GROUP_SETS = ("hidden_groups", "folded_groups")  # per-atlas sets of bookmark groups kept in the settings
 STATE_TRIES = 3  # the page's state is put together again at most this often when another atlas opens meanwhile
 # the decoded screenshots (~6 MB each, up to core.Atlas.IMAGE_CACHE) and what is kept per screenshot (terrain masks,
@@ -209,6 +212,15 @@ WEAK_NCC = 0.45  # ... AND terrain agreement below this
 
 
 ATLAS_THUMB = (112, 84)  # px: an atlas's thumbnail on its card in the Saved atlases tab
+# how the cards' numbers (maps, icons, screenshots) are counted: as the top bar counts them (app.model.atlas_counts).
+# A card counted another way is counted again from its file: 1 (before v1.32, unmarked) took the atlas-wide check's
+# own count, without the maps deleted or added by hand since
+ATLAS_CARD_COUNTING = 2
+# s: a card whose file couldn't be read (being saved, broken) is read again this long after it failed, by a timer of
+# its own (it kept zeros as its count for good; an idle page asks for the cards no more). Each failure in a row doubles
+# the wait, up to ATLAS_CARD_RETRY_MAX_S: a broken file isn't read every half minute for as long as the app runs
+ATLAS_CARD_RETRY_S = 30.0
+ATLAS_CARD_RETRY_MAX_S = 300.0
 
 
 PLACE_ICON = {
@@ -258,6 +270,9 @@ MAP_ICON_REACH = 45.0  # an icon whose base is this close to a map deleted by ha
 
 
 # --- replay / timelapse (app.replay and the page's timelapse player), and colouring screenshots by when taken
+# the timelapse only shows the atlas (user: a view only mode): an edit that would change it in view is refused so
+TIMELAPSE_VIEW_ONLY = "the timelapse only shows the atlas: close it to change the atlas"
+TIMELAPSE_HOLD_S = 0.25  # s: a job queued while the timelapse is open looks this often whether it is closed yet
 REPLAY_TYPES = ("by time", "spiral", "distance", "scan lines")  # the order things are revealed in
 # (by placement was dropped: by time covers it, user). Scan lines: columns from the right, each top to bottom.
 REPLAY_REVEALS = ("screenshots", "area")  # spiral / distance / scan lines: whole screenshots, or a smooth sweep
@@ -324,12 +339,41 @@ FS_LIST_MAX = 5000  # entries listed by the folder browser at most
 REPLAY_FOG_RES = 512  # timelapse: the "revealed yet" grid has this many cells on the atlas's long side
 
 
-ICON_DRAW_REV = 3  # bump when icon_picture draws differently: the page's picture URLs carry it (icon_art_version)
+ICON_DRAW_REV = 7  # bump when icon_picture draws differently: the page's picture URLs carry it (icon_art_version)
 ICON_ART_RECHECK = 2.0  # s: the icon art version (file times) is read again at most this often
+ICON_PICTURES_KEPT = 4000  # icon pictures (type x size x style) kept per art version before the cache starts again
 ICON_CROP_RIM = 13.5  # px: the rim's outer edge from the centre of a taught on-screen icon crop (34 px at 1080p; the
 # detector's rim reaches 12.5, detect ICON_RIM_R): the crop is cut there so it is drawn as big as the game's art
-ICON_ART_INNER = 0.72  # share of an icon's radius inside its rim (the game's Map Boss icon): poe2db's inner art goes
-# there, inside the game's rim
+# the game's atlas icons (references/atlas_icon_content, tools.import_atlas_icons): a picture set in a ring, as the
+# atlas draws them (user: the lists and the map showed boxed pictures for some types)
+# the game's picture name of a type named otherwise (Red hideout's: poe2db's AtlasIconContentArchon, user; the UI
+# files have none)
+ICON_CONTENT_NAME = {"GrandMirror": "gigamirror", "HideoutRed": "archon"}
+# the ring of a type, other than the plain atlasiconframe (user's rule, from the game)
+ICON_FRAME_OF = {
+    "AbyssOverrun": "abyss",
+    "AbyssalDepths": "abyss",
+    "Hideout": "advanced",
+    "Trader": "advanced",
+    "UniqueMap": "advanced",
+    "CorruptionNexus": "corruption",
+    "CorruptionNexusNoGrowth": "corruption",
+    "MapBossSpecial": "special",
+    "SanctificationBoss": "special",
+    "Expedition": "special",
+}
+ICON_FRAME_SOLID = 200  # alpha: a ring's solid part, its centre and its edges measured on it (the shadow is fainter)
+ICON_FRAME_MARGIN = 2.0  # px of the game's art (168 px rings): a ring's soft edge kept past its solid part, where the
+# picture is cut. A bigger ring (abyss goo, vines, spikes) is kept whole (user: not trimmed, as in the game): its
+# picture reaches further, and the page draws it that much bigger (icon_rooms), its icon's art as big as any other's
+ICON_INNER_FILL = 0.98  # share of a ring's hole that square art (the game's skill icons, poe2db's copies) fills, cut
+# round on a dark disc
+ICON_DISC_REACH = 2.0  # px of the game's art: that dark disc reaches this far past the ring's hole, under the ring
+ICON_DISC_RGB = (14, 12, 10)  # the dark disc's colour (the game's icon holes')
+ICON_ART_ALPHA = 120  # alpha: an icon picture's solid part, its box measured on it (its soft edge and shadow fainter)
+ICON_ROOM_PROBE = 32  # px: icon_room draws a type this big to see whether its picture is set in its type's ring
+# the icon styles of the View tab (UI_DEFAULTS["icon_style"]): the page's map info has the rooms of each (icon_rooms)
+ICON_STYLES = ("game art", "poe2db art", "from screenshots", "flat colour", "outline")
 
 # --- weak-match previews and hand placement (app.adding)
 PREVIEW_AGREE_TOL = 8  # atlas units: a weak match's map node on an atlas one counts as agreeing (core REFINE_TOLS)

@@ -18,6 +18,7 @@ export const LAYER_ORDER = [
 	"biomes-line",
 	"recent",
 	"paths",
+	"hover-lines", // hover peek: the hovered map's paths, under the maps
 	"removed",
 	"saved-routes", // routes saved with the bookmarks: under the one tracked
 	"route-casing",
@@ -27,10 +28,12 @@ export const LAYER_ORDER = [
 	"maps-square",
 	"maps-icon",
 	"landmarks",
-	"highlight-edge",
 	"highlight",
-	"hits-edge",
 	"hits",
+	"hover-maps", // hover peek: the hovered map's neighbours ringed
+	"hover-ring", // hover peek: the hovered map's glow
+	"box-picked-maps", // the picked maps drawn again, filled or in inverted colours (user: clearer in every style)
+	"box-picked", // the maps a shift-drag box picked: their ring
 	"route-nodes",
 	"route-here", // the map you are on, on a route tracked
 	"fog-picture", // the timelapse's fog: over the map's own layers, so it hides what isn't revealed yet
@@ -44,7 +47,8 @@ export const LAYER_ORDER = [
 	"marks-line",
 	"marks-dashed",
 	"marks-point",
-	"route-lit", // a saved route clicked in Bookmarks: lit up as a selection
+	"route-lit-casing", // a saved route clicked in Bookmarks (or adjusted): the route planner's look, lit up
+	"route-lit",
 	"route-lit-maps",
 	"selected-path",
 	"ghost-picture", // the screenshot placed by hand and a question's: under the selection ring

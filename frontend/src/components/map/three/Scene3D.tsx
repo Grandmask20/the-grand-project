@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import { ICON_STYLE_DEFAULT } from "@/domain/app/UiSettings";
 import { scenePick, selection3d } from "@/domain/map/Scene3D";
 import { useAppClient } from "@/hooks/app/UseAppClient";
 import { useShownSettings } from "@/hooks/app/UseShownSettings";
@@ -10,6 +11,7 @@ import { styleColour } from "@/logic/Colours";
 import { GroundFade } from "@/logic/GroundFade";
 import { IconLayer3D } from "@/logic/IconLayer3D";
 import { ModelLayer3D } from "@/logic/ModelLayer3D";
+import { iconRooms } from "@/logic/map/Sizes";
 import { PathLayer3D } from "@/logic/PathLayer3D";
 import { useAppStore } from "@/store/AppStore";
 
@@ -38,7 +40,7 @@ export function Scene3D() {
 	const layers = settings?.layers;
 	const scene = useScene3D(tilted).data;
 	const sel = selection3d(selected);
-	const iconStyle = String(st?.icon_style ?? "game art");
+	const iconStyle = String(st?.icon_style ?? ICON_STYLE_DEFAULT);
 	const beams = st?.d3_beams !== false;
 	const freq = Number(st?.path_freq) || 0;
 	const strong = st ? styleColour(st, "path_col", meta.colours.path_multi) : meta.colours.path_multi;
@@ -50,13 +52,21 @@ export function Scene3D() {
 	const art = info.sprite.art;
 	const makeModels = useCallback(() => new ModelLayer3D(), []);
 	const makePaths = useCallback(() => new PathLayer3D(k), [k]);
+	// (a type whose ring reaches past the plain one: bigger) kept while they are the same, so the layer isn't made anew
+	// with every map info: each tile version brings one (self review)
+	const roomsSaid = JSON.stringify(iconRooms(info, iconStyle));
+	const rooms = useMemo(() => JSON.parse(roomsSaid) as Record<string, number>, [roomsSaid]);
 	const makeIcons = useCallback(
 		() =>
-			new IconLayer3D(k, async (name) => {
-				const r = await map.loadImage(app.spriteUrl(name, iconStyle, art));
-				return r.data as CanvasImageSource;
-			}),
-		[map, app, k, iconStyle, art],
+			new IconLayer3D(
+				k,
+				async (name) => {
+					const r = await map.loadImage(app.spriteUrl(name, iconStyle, art));
+					return r.data as CanvasImageSource;
+				},
+				rooms,
+			),
+		[map, app, k, iconStyle, art, rooms],
 	);
 	const modelLayer = useCustomLayer(tilted && layers?.["3D models"] !== false, makeModels);
 	const pathLayer = useCustomLayer(tilted && layers?.Paths !== false, makePaths);

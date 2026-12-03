@@ -12,11 +12,13 @@ export const AppQueryKeys = {
 	bookmarks: ["bookmarks"] as const,
 	graph: ["graph"] as const,
 	recent: ["recent"] as const,
-	sources: (x: number, y: number) => ["sources", x, y] as const,
+	sources: (x: number, y: number, map: number | null) => ["sources", x, y, map] as const,
 	fs: (path: string, files: boolean) => ["fs", path, files] as const,
 	frames: ["frames"] as const,
 	heat: (upto: number | undefined) => ["heat", upto ?? -1] as const,
 	fog: ["fog"] as const,
+	/** The timelapse the app has open (read as the page loads: useTimelapseBack). */
+	replay: ["replay"] as const,
 	debug: ["debug"] as const,
 	update: ["update"] as const,
 	/** What changes when the atlas or its model changes. */

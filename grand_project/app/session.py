@@ -49,7 +49,7 @@ from .idle import IdleMixin
 from .keeping import KeepingMixin
 from .library import LibraryMixin
 from .mapimage import MapImageMixin, files_key
-from .model import view_model
+from .model import atlas_counts, view_model
 from .parts import Parts
 from .query import QueryMixin
 from .replay_data import ReplayMixin
@@ -233,8 +233,11 @@ class AtlasSession(
             s["style"] = {}
         migrate_settings(s)  # (a tab still on an older page can send a retired setting: self review)
         self.save_settings()
-        # every change you make, in one line of the Log tab (user: "every user made change should be listed")
-        self.events.log(f"Changed: {settings_change_text(changes, hidden_before)}")
+        # every change you make, in one line of the Log tab (user: "every user made change should be listed"); resizing
+        # alone says nothing (user's rule)
+        said = settings_change_text(changes, hidden_before)
+        if said:
+            self.events.log(f"Changed: {said}")
         return before
 
     # ------------------------------------------------------------------ open / new / save / close
@@ -263,6 +266,14 @@ class AtlasSession(
         except Exception as e:
             LOG.exception(f"could not read atlas {p}")
             raise ValueError(f"could not read {p}: {e}") from e
+        # its maps for the opening line, counted as the top bar counts them (atlas_counts: it said every map the
+        # check ever listed, removed ones too: 14135 where the top bar said 9063). Here, while no one else has this
+        # atlas: once it is the open one, a job may change it, and its model is built under the lock for that
+        try:
+            maps = f", {atlas_counts(view_model(atlas))['maps']} maps"
+        except Exception:  # (left out: the model's own build after the switch fails too, and says why)
+            LOG.exception(f"could not count the maps of {p}")
+            maps = ""
         switching = self.path is None or p.resolve() != self.path.resolve()
         # the open atlas's background work stops first (auto-add restarts below; Fix seams' result would be for the
         # atlas object read before, also when the same file is opened again). Not for the app's start (expect_gen):
@@ -293,8 +304,7 @@ class AtlasSession(
             self.set_setting("last_atlas", str(p), save=False)
             if before.scope and before.scope != now.scope:
                 self.events.log(f"switched to atlas {name}", before.scope)
-        maps = len((atlas.final or {}).get("nodes", []))
-        self.events.log(f"opened atlas {name} ({p}): {len(atlas.frames)} screenshots, {maps} maps", now.scope)
+        self.events.log(f"opened atlas {name} ({p}): {len(atlas.frames)} screenshots{maps}", now.scope)
         self.say_update(now.scope)  # (an update just put in place: its line where the Log tab can show it)
         if atlas.frames and atlas.final is None:
             self.events.log("this atlas predates the atlas-wide check: running it now")
@@ -428,11 +438,23 @@ class AtlasSession(
         """
         return (job.gen if isinstance(job, Opened) else job) == self.opened.gen
 
-    def save(self) -> None:
-        """Save the open atlas (if any)."""
-        if self.atlas is not None and self.path is not None:
-            with self._lock:
-                self.atlas.save(self.path)
+    def save(self, said: bool = False) -> None:
+        """Save the open atlas (if any).
+
+        Args:
+            said: Say it in the status bar and the Log tab (Save in the atlas menu), in the same locked step as the
+                save: an atlas opened between them got the line (CodeRabbit). Under the session lock, not the switch
+                lock: a save waits for a job, and quick actions (the page's log lines) mustn't wait with it.
+        """
+        with self._lock:
+            if self.atlas is None or self.path is None:
+                if said:
+                    self.events.set_status("nothing to save")
+                return
+            self.atlas.save(self.path)
+            if said:
+                self.events.set_status(f"saved {self.path}")
+                self.events.log("atlas saved")
 
     def close(self) -> None:
         """Close the open atlas: stop auto-add and Fix seams, save, and clear everything that belonged to it.
@@ -594,8 +616,10 @@ class AtlasSession(
             D["icon_pts"] = icon_rows(V["nodes"], V["icons"], D["icon_node"]) if V["icons"] else np.zeros((0, 2))
             D["footprints"] = [core.footprint(self.atlas, f) for f in self.atlas.frames] if self.atlas else []
             D["landmark_node"] = landmark_nodes(V["nodes"], V["landmarks"], D["locked"])
+            D["clear"] = self.clear_counts(V["nodes"])  # (the screenshots that show each map clearly: Find's 2+)
             self.V, self.D = V, D
             self.model_version += 1
+            self.note_numbers()  # (its Saved atlases card says what the top bar says, in the same locked step)
             # screenshots added while the replay is open: replanned in the same locked step (checked apart, a
             # close between the check and the replan made the rebuild fail after it said the model was ready,
             # CodeRabbit)
@@ -614,14 +638,14 @@ class AtlasSession(
         """
         if self.atlas is None or self.path is None:
             return None
-        N = self.V["nodes"]
+        counts = atlas_counts(self.V)  # (the one count: the Saved atlases card says the same, atlas_numbers)
         return {
             "name": self.path.stem if self.path.stem != "atlas" else self.path.parent.name,
             "path": str(self.path),
-            "maps": sum(1 for n in N if n["status"] != "removed"),
-            "icons": len(self.V["icons"]),
+            "maps": counts["maps"],
+            "icons": counts["icons"],
             "shots": len(self.atlas.frames),
-            "landmarks": sum(1 for lm in self.V["landmarks"] if not lm["status"].startswith("removed")),
+            "landmarks": counts["landmarks"],
             "bookmarks": len(self.atlas.bookmarks),
         }
 
@@ -680,12 +704,17 @@ _WORDS = {
     "bookmark_size": "bookmark size",
     "bookmark_at": "bookmarks sit on the",
     "age_tint": "colour by",
-    "side_width": "side panel width",
     "rf_detr": "RF-DETR detection",
     "model": "RF-DETR model",
     "device": "RF-DETR device",
     "workers": "detection workers",
 }
+# settings the log doesn't name: resizing a part of the page (user's rule: "resizing of elements" isn't logged; the
+# side panel's edge wrote "Changed: side panel width 460", even for a click that changed nothing: app check)
+_UNSAID = {("ui", "side_width")}
+# a setting's value as its control shows it, by (group, key) (the log said "speed 2" where the timelapse says 2x: app
+# check)
+_UNITS = {("replay", "speed"): "{}x", ("replay", "length"): "{} s"}
 
 
 def max_detect_workers() -> int:
@@ -745,7 +774,7 @@ def settings_change_text(changes: dict, hidden_before: set) -> str:
         hidden_before: The hidden types before it (only what changed is named).
 
     Returns:
-        The line.
+        The line; "" when it names nothing (resizing only: no line then).
     """
     parts = []
     for k, v in changes.items():
@@ -766,17 +795,19 @@ def settings_change_text(changes: dict, hidden_before: set) -> str:
             parts.append(", ".join(said) + " (applies after a restart)")
         elif isinstance(v, dict):
             for kk, vv in v.items():
+                if (k, kk) in _UNSAID:
+                    continue
                 if kk == "player":  # (I'm here)
                     parts.append(
                         f"your position map #{vv['node']}" if isinstance(vv, dict) else "your position forgotten"
                     )
                     continue
                 share = kk == "path_freq" and isinstance(vv, (int, float)) and not isinstance(vv, bool)
-                val = f"{round(100 * vv)}%" if share else _say(vv)
+                val = f"{round(100 * vv)}%" if share else _UNITS.get((k, kk), "{}").format(_say(vv))
                 parts.append(f"{_WORDS.get(kk, kk.replace('_', ' '))} {val}")
         else:
             parts.append(f"{_WORDS.get(k, k)} {_say(v)}")
-    return ", ".join(parts) or "nothing"
+    return ", ".join(parts)
 
 
 def tile_flags(fl: dict) -> dict:

@@ -200,7 +200,8 @@ def _finalize(atlas, log=_log) -> dict:
 
     Args:
         atlas: the core.Atlas with placed screenshots (frames), merged nodes, icons and landmarks (atlas units).
-        log: callable taking one message string, or None for no log output.
+        log: callable taking one message string, or None for no log output (the closing numbers, "final: ...",
+            go to the log file instead).
 
     Returns:
         The new atlas.final dict: "nodes" (list of dicts with id, x, y, status, seen, could, frames, tower,
@@ -1724,8 +1725,10 @@ def _finalize(atlas, log=_log) -> dict:
     stats["checked_at"] = time.strftime("%Y-%m-%d %H:%M")
     stats["icons_dropped"] = len(atlas.icons) - len(out_icons)
     atlas.final = {"nodes": out_nodes, "paths": out_paths, "landmarks": landmarks, "icons": out_icons, "stats": stats}
-    if log:
-        log("final: " + ", ".join(f"{k} {v}" for k, v in stats.items()))
+    if log:  # (none asked for by a local re-check's sub-check: its numbers are of the part it re-checked)
+        # the check's own numbers, in its own words, go to the log file, never the caller's log (the app's Log tab):
+        # its nodes_kept said 9064 maps next to the top bar's 9063, one deleted by hand (one count everywhere: user)
+        _log("final: " + ", ".join(f"{k} {v}" for k, v in stats.items()))
     return atlas.final
 
 

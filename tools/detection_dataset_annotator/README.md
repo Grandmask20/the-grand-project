@@ -264,7 +264,7 @@ takes about 15 minutes (the ground ring names each screenshot's icons for the De
 
 `python -m tools.detection_dataset_annotator.node_truth atlas_test_data/map_state_change/*/states.json [--dry-run]`
 cleans the map node boxes of the screenshots a `states.json` lists (the map nodes a person checked on a contact sheet
-of the classical detector's map nodes, `tools/node_state_sheet.py`). The classical detector runs again to know which
+of the classical detector's map nodes, `tools/node_state_sheet`). The classical detector runs again to know which
 map nodes the sheet showed (not hidden, their crop on the screen); a map node box at a checked position stays as it
 is (its class is still the ground guess), one the sheet showed that nobody checked is deleted (no map node), and the
 rest (at the screen's edge, hidden under an icon row) stay: nobody judged them. No box is added. Each screenshot is

@@ -5,9 +5,11 @@ import { isStale } from "@/api/Http";
 import type { Ghost } from "@/domain/adding/Ghost";
 import type { SavedRoute } from "@/domain/bookmarks/Bookmarks";
 import type { ResultRow } from "@/domain/find/SearchResult";
+import type { SourcesSpot } from "@/domain/find/Sources";
 import type { ItemInfo } from "@/domain/map/ItemInfo";
 import type { ReplayPlan } from "@/domain/replay/ReplayPlan";
 import type { Point } from "@/logic/Geo";
+import { TOUR_SECS } from "@/logic/TourLook";
 
 /** What a click on the map does. */
 /** The tabs that became pages of another (user's side panel: Find, View, Bookmarks, Atlases, Log): id -> [tab, page].
@@ -17,6 +19,27 @@ export const PAGE_OF: Record<string, [string, string]> = {
 	route: ["bookmarks", "route"],
 	debug: ["log", "debug"],
 	experimental: ["log", "experimental"],
+};
+
+/** The side panel's tabs and their pages as their buttons read: the panel shows these words and the Log tab names them
+ * the same way (it had its own copy, and called the Atlases tab "Saved atlases": app check). */
+export const TAB_NAMES: Record<string, string> = {
+	find: "Find",
+	view: "View",
+	bookmarks: "Bookmarks",
+	atlases: "Atlases",
+	log: "Log",
+};
+export const PAGE_NAMES: Record<string, string> = {
+	bookmarks: "Bookmarks",
+	route: "Route",
+	atlases: "Saved atlases",
+	auto: "Auto-add",
+	log: "Log",
+	debug: "Debug",
+	experimental: "Experimental",
+	"2d": "Map settings",
+	"3d": "3D view settings",
 };
 
 export type MapMode =
@@ -91,6 +114,47 @@ export interface ReplayUi {
 	recording: boolean;
 }
 
+/** What is said of an edit refused while the timelapse is open (it only shows the atlas: user): the app's own words
+ * (TIMELAPSE_VIEW_ONLY, test_app_timelapse_view checks they stay the same), so a refusal reads alike whether the page
+ * or the app makes it (they said it two ways). */
+export const TIMELAPSE_OPEN = "the timelapse only shows the atlas: close it to change the atlas";
+
+/** Why an atlas edit can't start on the page now, else null: the timelapse in view, as the app's edit_refused() says.
+ * The one check every edit the page offers asks (user's rule: one way; the box, the menu, the map modes and box select
+ * each checked it themselves). */
+export function editsRefused(st: Pick<AppStoreState, "replay">): string | null {
+	return st.replay ? TIMELAPSE_OPEN : null;
+}
+
+/** editsRefused for a part of the page (drawn again when it changes). */
+export function useEditsRefused(): string | null {
+	return useAppStore(editsRefused);
+}
+
+/** While the timelapse is open the map hides what isn't part of how the atlas was made: bookmarks, saved routes, the
+ * route tracked and your position (user: bookmarks showed from the start; a route and I'm here too, "just visually
+ * toggled off", never cleared). The one check every such part of the map asks. */
+export function hiddenInTimelapse(st: Pick<AppStoreState, "replay">): boolean {
+	return st.replay !== null;
+}
+
+/** The props of a control that starts an edit while editsRefused says no (none while edits can run): it stays where
+ * the mouse and the keyboard reach it, greyed out (aria-disabled: `disabled` took it out of reach of both, so its tip
+ * with the reason never showed: CodeRabbit), its tip is the reason, and using it says the reason as a brief note, as a
+ * refused map mode does (user's rule: one way). Spread after the control's own title and onClick. */
+export function refusedControl(why: string | null): { "aria-disabled"?: true; title?: string; onClick?: () => void } {
+	return why ? { "aria-disabled": true, title: why, onClick: () => useAppStore.getState().showError(why, true) } : {};
+}
+
+/** How the camera flies to a spot (flyTo). */
+export type FlyOptions = { clearTop?: number; tag?: string };
+
+/** A bookmark group's tour: the bookmark shown (`id`; null: the one at `at`, where a tour starts), where it is in the
+ * group's list (`at`: the stop in its place is shown when it is taken out of the group, not the first again), and
+ * whether it goes on by itself (`playing`). The bookmark is kept, not its place: one added or taken out before it moved
+ * the tour to another (self review). */
+export type Tour = { group: string; id: number | null; at: number; playing: boolean };
+
 export interface AppStoreState {
 	map: MapLibreMap | null;
 	setMap: (map: MapLibreMap | null) => void;
@@ -121,8 +185,9 @@ export interface AppStoreState {
 	/** The bookmarks there are now: a saved route deleted ends what was going on with it (tracking it, lit up,
 	 * adjusting it). */
 	bookmarksAre: (ids: Set<number>) => void;
-	/** Select what a click loads, unless something else was selected (or clicked) meanwhile (CodeRabbit). */
-	selectLoaded: (load: Promise<ItemInfo>) => Promise<void>;
+	/** Select what a click loads, unless something else was selected (or clicked) meanwhile (CodeRabbit). Resolves true
+	 * when this load was selected (go to map flies only then: useGoToMap). */
+	selectLoaded: (load: Promise<ItemInfo>) => Promise<boolean>;
 	results: ResultRow[];
 	resultsTitle: string;
 	setResults: (rows: ResultRow[], title: string) => void;
@@ -139,15 +204,29 @@ export interface AppStoreState {
 	clearFind: () => void;
 	highlight: string | null;
 	setHighlight: (type: string | null) => void;
+	/** The maps a shift-drag box picked (BoxSelect): ringed, with a bar to bookmark them all. None picked while the
+	 * timelapse is open; picking ends a bookmark tour (its panel and the bar share the map's bottom: the newest stays). */
+	boxPicked: number[];
+	setBoxPicked: (ids: number[]) => void;
 	mode: MapMode;
 	/** A map mode starts or ends; none starts while the timelapse is open (user: Route, then the timelapse, and a
 	 * click in it took a map). */
 	setMode: (mode: MapMode) => void;
 	/** Biome select's menu is up (its note would still say to draw). */
 	lassoAsked: boolean;
-	/** A spot to show; clearTop: the window's y above which it would be hidden (a box over the map's top). */
-	fly: { x: number; y: number; px?: number; clearTop?: number; n: number } | null;
-	flyTo: (x: number, y: number, px?: number, clearTop?: number) => void;
+	/** A spot to show, at least `px` screen px per atlas unit; clearTop: the window's y above which it would be hidden
+	 * (a box over the map's top); tag: what the flight's own events carry (flyTag), so who asked can follow it. */
+	fly: ({ x: number; y: number; px?: number; n: number } & FlyOptions) | null;
+	flyTo: (x: number, y: number, px?: number, options?: FlyOptions) => void;
+	/** A bookmark group's tour (BookmarkTour): the camera flying from one bookmark to the next. */
+	tour: Tour | null;
+	setTour: (tour: Tour | null) => void;
+	/** A group's tour from its first bookmark, not playing; the maps picked by box select go (their bar and the tour's
+	 * panel share the map's bottom). The timelapse closes for it too: useStartTour (the app is told). */
+	startTour: (group: string) => void;
+	/** s between the tour's maps while it plays (typed in the tour's panel; the page's own, kept while the page is open). */
+	tourSecs: number;
+	setTourSecs: (secs: number) => void;
 	fitAtlas: number;
 	requestFit: () => void;
 	/** Fit an area of the atlas in the view (a saved route: its whole line, with room round it). */
@@ -176,8 +255,9 @@ export interface AppStoreState {
 	editBookmark: (b: BookmarkEdit | null) => void;
 	groupEdit: GroupEdit | null;
 	editGroup: (g: GroupEdit | null) => void;
-	sources: Point | null;
-	showSources: (p: Point | null) => void;
+	/** The Screenshots window: its spot, and the map there (its own screenshots split: shown clearly, the rest). */
+	sources: SourcesSpot | null;
+	showSources: (at: Point | null, map?: number | null) => void;
 	deleteAtlas: string | null;
 	askDeleteAtlas: (json: string | null) => void;
 	/** The atlas (its .json file) the Re-check prompt asks about. */
@@ -269,7 +349,9 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	selectLoaded: async (load) => {
 		const mine = ++selectSeq;
 		const info = await load;
-		if (mine === selectSeq) set({ selected: info, routeLit: null });
+		if (mine !== selectSeq) return false;
+		set({ selected: info, routeLit: null });
+		return true;
 	},
 	routeLit: null,
 	bookmarksAre: (ids) =>
@@ -310,17 +392,28 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 		set({ findText: "", query: "", listed: null, highlight: null, goto: null, results: [], resultsTitle: "" }),
 	highlight: null,
 	setHighlight: (highlight) => set({ highlight }),
+	boxPicked: [],
+	setBoxPicked: (boxPicked) =>
+		set((st) => (boxPicked.length ? (editsRefused(st) ? {} : { boxPicked, tour: null }) : { boxPicked })),
 	mode: { kind: "normal" },
 	// refused while the timelapse is open, and said so (user: it was dropped without a word, not even in the log)
+	// planning a route lets a saved route lit up go: both have the route planner's look, and the two showed alike
+	// (self review of the map extras: which was which?), as tracking one lets it go
 	setMode: (mode) =>
-		set((st) =>
-			st.replay && mode.kind !== "normal"
-				? { error: "That doesn't work while the timelapse is open: close it first.", errorBrief: true }
-				: { mode },
-		),
+		set((st) => {
+			const why = mode.kind !== "normal" ? editsRefused(st) : null;
+			return why
+				? { error: why, errorBrief: true }
+				: { mode, ...(mode.kind === "route" && st.mode.kind !== "route" ? { routeLit: null } : {}) };
+		}),
 	lassoAsked: false,
 	fly: null,
-	flyTo: (x, y, px, clearTop) => set((s) => ({ fly: { x, y, px, clearTop, n: (s.fly?.n ?? 0) + 1 } })),
+	flyTo: (x, y, px, options) => set((s) => ({ fly: { x, y, px, ...options, n: (s.fly?.n ?? 0) + 1 } })),
+	tour: null,
+	setTour: (tour) => set({ tour }),
+	startTour: (group) => set({ tour: { group, id: null, at: 0, playing: false }, boxPicked: [] }),
+	tourSecs: TOUR_SECS,
+	setTourSecs: (tourSecs) => set({ tourSecs }),
 	fitAtlas: 0,
 	requestFit: () => set((s) => ({ fitAtlas: s.fitAtlas + 1 })),
 	fitTo: null,
@@ -329,9 +422,12 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	setGoto: (goto) => set({ goto }),
 	route: null,
 	// tracking another route while adjusting one ends the adjusting (map clicks went on changing it: CodeRabbit)
+	// tracking a route puts out a saved route lit up: they look alike, the route tracked is the one shown (as planning
+	// one does: setMode)
 	setRoute: (route) =>
 		set((st) => ({
 			route,
+			...(route?.at !== undefined ? { routeLit: null } : {}),
 			...(st.mode.kind === "route-edit" && route?.at !== undefined && route.saved !== st.mode.id
 				? { mode: { kind: "normal" } as MapMode }
 				: {}),
@@ -339,11 +435,14 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	routeDraft: null,
 	setRouteDraft: (routeDraft) => set({ routeDraft }),
 	replay: null,
-	// opening the timelapse ends a map mode and Route's picked maps: it takes the map (user)
+	// opening the timelapse ends a map mode, Route's picked maps, box select's picks and a bookmark tour: it takes the
+	// map and the camera (user; the tour kept flying through the replay: CodeRabbit)
 	setReplay: (replay) =>
 		set((st) => ({
 			replay,
-			...(replay && !st.replay ? { mode: { kind: "normal" } as MapMode, routeDraft: null } : {}),
+			...(replay && !st.replay
+				? { mode: { kind: "normal" } as MapMode, routeDraft: null, boxPicked: [], tour: null }
+				: {}),
 		})),
 	patchReplay: (r) => set((s) => (s.replay ? { replay: { ...s.replay, ...r } } : {})),
 	filePick: null,
@@ -357,7 +456,7 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 	groupEdit: null,
 	editGroup: (groupEdit) => set({ groupEdit }),
 	sources: null,
-	showSources: (sources) => set({ sources }),
+	showSources: (at, map = null) => set({ sources: at ? { at, map } : null }),
 	deleteAtlas: null,
 	askDeleteAtlas: (deleteAtlas) => set({ deleteAtlas }),
 	recheckAtlas: null,
@@ -403,6 +502,8 @@ export const useAppStore = create<AppStoreState>()((set) => ({
 			groupEdit: null,
 			sources: null,
 			recheckAtlas: null, // (asked about the atlas open before: another one opened meanwhile, self review)
+			boxPicked: [], // (the atlas before's map numbers: Bookmark all took the new atlas's maps of those numbers)
+			tour: null, // (the atlas before's bookmark group)
 		});
 	},
 }));

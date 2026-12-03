@@ -3,7 +3,7 @@ import nodePicture from "@/assets/map_node_icon.webp";
 import type { Meta } from "@/domain/app/Meta";
 import type { Style } from "@/domain/app/Style";
 import { useAppClient } from "@/hooks/app/UseAppClient";
-import { useIconArt } from "@/hooks/app/UseIconArt";
+import { useIconArt, useIconRooms } from "@/hooks/app/UseIconArt";
 import { useTypes } from "@/hooks/find/UseTypes";
 import { styleColour } from "@/logic/Colours";
 
@@ -184,21 +184,32 @@ export function Path3DPreview({ st, meta }: { st: Style; meta: Meta }) {
 export function IconPreview({ style, size }: { style: string; size: number }) {
 	const app = useAppClient();
 	const art = useIconArt();
+	const rooms = useIconRooms(style); // (as the map draws them: a type whose ring reaches further, bigger)
 	const types = useTypes();
 	const icons = (types.data?.sections.find((s) => s.title === "Map icons")?.rows ?? [])
 		.filter((r) => r.icon && r.icon !== "Unidentified")
 		.slice(0, 6)
 		.map((r) => r.icon as string);
 	const px = Math.round(26 * size);
+	// (room for the ones drawn bigger, as the map draws them: their rings were clipped, CodeRabbit)
+	const room = Math.max(1, ...icons.map((n) => rooms[n] ?? 1));
 	return (
 		<div
 			className="flex w-full items-center justify-center gap-2 overflow-hidden rounded border bg-map"
-			style={{ height: Math.max(44, px + 12) }}
+			style={{ height: Math.max(44, Math.ceil(px * room) + 12) }}
 			role="img"
 			aria-label="Icon style preview"
 		>
 			{icons.map((n) => (
-				<img key={n} src={app.spriteUrl(n, style, art)} alt={n} title={n} width={px} height={px} />
+				<img
+					key={n}
+					src={app.spriteUrl(n, style, art)}
+					alt={n}
+					title={n}
+					width={px}
+					height={px}
+					style={(rooms[n] ?? 1) > 1 ? { transform: `scale(${rooms[n]})` } : undefined}
+				/>
 			))}
 		</div>
 	);

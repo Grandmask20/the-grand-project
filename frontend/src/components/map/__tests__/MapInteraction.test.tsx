@@ -1,5 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PromptDialog } from "@/components/dialogs/PromptDialog";
 import { MapInteraction } from "@/components/map/MapInteraction";
 import { MapNotes } from "@/components/map/MapNotes";
 import type { Point } from "@/logic/Geo";
@@ -222,11 +223,108 @@ describe("MapInteraction", () => {
 		expect(useAppStore.getState().fitAtlas).not.toBe(fit);
 	});
 
-	it("a right-click selects what is there and opens the map menu", async () => {
+	it("one Esc lets every selected map go: the selection, Find's results, the box's picks (user's rule)", async () => {
+		setup();
+		act(() =>
+			useAppStore.setState({
+				selected: nodeInfo as never,
+				results: [{ x: 1, y: 1 }] as never,
+				query: "boss",
+				boxPicked: [12],
+			}),
+		);
+		act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+		const s = useAppStore.getState();
+		expect([s.selected, s.results, s.query, s.boxPicked]).toEqual([null, [], "", []]);
+	});
+
+	it("Esc in a text box, or one used already (a dialog or its list closing on it), keeps the selected maps", async () => {
+		setup();
+		act(() => useAppStore.setState({ boxPicked: [12], results: [{ x: 1, y: 1 }] as never }));
+		const box = document.createElement("input");
+		document.body.append(box);
+		act(() => {
+			box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		// (marked used, as Radix's layers mark the Esc they close on)
+		const used = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+		used.preventDefault();
+		act(() => {
+			document.body.dispatchEvent(used);
+		});
+		expect(useAppStore.getState().boxPicked).toEqual([12]);
+		expect(useAppStore.getState().results).toHaveLength(1);
+		box.remove();
+	});
+
+	it("Esc closing Bookmark all's dialog keeps the map selected and Find's list (user: it let them go)", async () => {
+		const { user } = renderOnMap(
+			<>
+				<MapInteraction />
+				<PromptDialog />
+			</>,
+			{ "POST /api/pick": nodeInfo, "GET /api/graph": graph },
+		);
+		const results = [{ x: 1, y: 1 }] as never;
+		act(() => useAppStore.setState({ selected: nodeInfo as never, results, query: "boss" }));
+		// (the third: the focus on the page, as after a right-click outside the dialog: the app check found that Esc
+		// cleared the map too)
+		for (const [options, onPage] of [
+			[["Boss", "Farm"], false],
+			[undefined, false],
+			[undefined, true],
+		] as [string[] | undefined, boolean][]) {
+			act(() =>
+				useAppStore.getState().ask({ title: "Bookmark all", label: "Group", value: "Picked", options, onOk: vi.fn() }),
+			);
+			await screen.findByRole("dialog");
+			if (onPage) act(() => (document.activeElement as HTMLElement | null)?.blur());
+			await user.keyboard("{Escape}");
+			await waitFor(() => expect(useAppStore.getState().prompt).toBeNull());
+			expect(useAppStore.getState().selected).not.toBeNull();
+			expect(useAppStore.getState().results).toHaveLength(1);
+		}
+	});
+
+	it("Esc from inside the selected box (after a click on its buttons) closes it (app check)", async () => {
+		setup();
+		act(() => useAppStore.setState({ selected: nodeInfo as never }));
+		const box = document.createElement("div");
+		box.setAttribute("role", "dialog"); // (the selected box: no mark of its own needed)
+		const button = document.createElement("button");
+		box.append(button);
+		document.body.append(box);
+		act(() => {
+			button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		expect(useAppStore.getState().selected).toBeNull();
+		box.remove();
+	});
+
+	it("a click, left or right, off the maps lets box select's picks go; on a map they stay (user)", async () => {
+		const { fm } = setup({ "POST /api/pick": null });
+		act(() => useAppStore.getState().setBoxPicked([12, 13]));
+		act(() => fm.fire("click", at(900, 900))); // (the ground: nothing there)
+		await waitFor(() => expect(useAppStore.getState().boxPicked).toEqual([]));
+		act(() => useAppStore.getState().setBoxPicked([12, 13]));
+		act(() => fm.fire("contextmenu", at(900, 900)));
+		await waitFor(() => expect(useAppStore.getState().boxPicked).toEqual([]));
+		expect(screen.queryByRole("menuitem", { name: "Add bookmark here…" })).toBeNull(); // (no menu then)
+	});
+
+	it("a click on a map keeps the picks (and selects it)", async () => {
+		const { fm } = setup();
+		act(() => useAppStore.getState().setBoxPicked([12, 13]));
+		act(() => fm.fire("click", at(440, 200)));
+		await waitFor(() => expect(useAppStore.getState().selected?.id).toBe(12));
+		expect(useAppStore.getState().boxPicked).toEqual([12, 13]);
+	});
+
+	it("a right-click opens the map menu for what is there, without selecting it (user: it did both)", async () => {
 		const { fm } = setup();
 		act(() => fm.fire("contextmenu", at(440, 200)));
 		expect(await screen.findByRole("menuitem", { name: "Bookmark this…" })).toBeInTheDocument();
-		expect(useAppStore.getState().selected?.id).toBe(12);
+		expect(useAppStore.getState().selected).toBeNull();
 	});
 
 	it("the pointer shows what can be clicked", () => {

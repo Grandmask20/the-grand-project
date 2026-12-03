@@ -17,7 +17,15 @@ from grand_project import core
 from grand_project.finalize import saved_node_box
 
 from .bookmarks import bm_group
-from .constants import BOOKMARK_PIN_R, GROUND_BIOME_NAMES, ICON_ROW_DY, NODE_STATE_TEXT, POTENTIAL_TYPES
+from .constants import (
+    BOOKMARK_PIN_R,
+    GROUND_BIOME_NAMES,
+    ICON_ROW_DY,
+    NODE_STATE_TEXT,
+    PICK_PATH_PX,
+    POTENTIAL_TYPES,
+    SAME_SPOT,
+)
 from .icons import icon_aliases, icon_label, icon_name
 from .replay import session_label
 
@@ -150,6 +158,60 @@ class QueryMixin:
         lab, st = t
         return f"Potential city: {'on the' if st == 0 else '1 step from the'} {lab} biome"
 
+    def _bookmark_spots(self) -> tuple[np.ndarray, np.ndarray]:
+        """Every spot that is a map's for its bookmarks, and that map: each map (not removed), its landmarks (they stand
+        up to LANDMARK_NODE_REACH off it) and its icons (in a row above it). A bookmark made on any of them is that
+        map's (bookmark_maps): one rule both ways, for a bookmark's map and a map's bookmark (two searches that
+        disagreed showed a map's other bookmark, or none for one on its second landmark: self review)."""
+        V, D = self.V, self.D
+        live = [n.get("status") != "removed" for n in V["nodes"]]
+        xy: list[tuple[float, float]] = [(n["x"], n["y"]) for k, n in enumerate(V["nodes"]) if live[k]]
+        owner: list[int] = [k for k in range(len(V["nodes"])) if live[k]]
+        for k, v in D.get("landmark_node", {}).items():
+            if live[v]:
+                xy.append((V["landmarks"][k]["x"], V["landmarks"][k]["y"]))
+                owner.append(v)
+        pts, of = D.get("icon_pts"), D.get("icon_node", {})
+        for k, p in enumerate(pts if pts is not None else []):
+            if k in of and live[of[k]]:
+                xy.append((float(p[0]), float(p[1])))
+                owner.append(of[k])
+        return np.array(xy, float).reshape(-1, 2), np.array(owner, int)
+
+    def bookmark_maps(self) -> dict[int, int]:
+        """Return the map each bookmark stands on: the map whose spot (_bookmark_spots) is nearest it, within SAME_SPOT.
+
+        Returns:
+            {bookmark id: map index}; a pin on its own and a saved route have none.
+        """
+        xy, owner = self._bookmark_spots()
+        out: dict[int, int] = {}
+        if not len(xy):
+            return out
+        for i, b in self.bookmarks_by_id():
+            if b.get("route"):
+                continue
+            d = np.hypot(xy[:, 0] - b["x"], xy[:, 1] - b["y"])
+            k = int(np.argmin(d))
+            if d[k] < SAME_SPOT:
+                out[i] = int(owner[k])
+        return out
+
+    def bookmark_node(self, i: int) -> int | None:
+        """The map a bookmark stands on (bookmark_maps), or None (a pin on its own, a saved route)."""
+        return self.bookmark_maps().get(i)
+
+    def map_bookmark(self, v: int) -> int | None:
+        """The bookmark on a map (bookmark_maps: on it, on its landmark or one of its icons): of several, the one
+        nearest the map itself; or None."""
+        n = self.V["nodes"][v]
+        mine = [i for i, m in self.bookmark_maps().items() if m == v]
+        return min(
+            mine,
+            key=lambda i: math.hypot(self._bookmark(i)["x"] - n["x"], self._bookmark(i)["y"] - n["y"]),
+            default=None,
+        )
+
     def info(self, kind: str, i: int) -> dict:
         """Return an item's details for the Selected box and what can be done with it.
 
@@ -174,6 +236,11 @@ class QueryMixin:
         wanted = None  # (a landmark asked for: the one its map's actions act on, of two on one map: CodeRabbit)
         if kind == "landmark" and i in D.get("landmark_node", {}):
             kind, i, wanted = "node", D["landmark_node"][i], i
+        # a bookmark on a map is that map too: its pin and the map were two selections on one spot (user); the map's
+        # box has that bookmark (bookmark_of: the one asked for, not another near the map: self review)
+        asked = None
+        if kind == "bookmark" and (v := self.bookmark_node(i)) is not None and self.item_valid("node", v):
+            kind, i, asked = "node", v, i
         lines: list[str] = []
         out: dict = {"kind": kind, "id": i}
         if kind == "node":
@@ -185,50 +252,73 @@ class QueryMixin:
             # a map carrying a landmark is shown as that landmark (its lines below the map's)
             name = self.landmark_name(marks[0]) if marks else ""
             out["title"] = (f"{name} (map #{i})" if name else f"Map #{i}") + (f": {icons}" if icons else "")
-            by_you = n.get("origin") == "by you" or n.get("why") == "removed by you"
+            # how many screenshots show it clearly, of those of its area: the same split its Screenshots window lists
+            # (shots_at; the box said detection's count, its window every screenshot of the spot: 5 and 7, user)
+            shots = self.shots_at(n["x"], n["y"], n)
+            clear = sum(s["clear"] for s in shots)
             lines += [
                 (
                     "added by you (no screenshot found it)"
                     if n.get("origin") == "by you"
-                    else f"found in {n['seen']} of {n['could']} screenshot(s) that show it"
+                    else f"seen clearly in {clear} of the {len(shots)} screenshot(s) of its area"
                 ),
                 f"{len(deg)} path(s), {multi} confirmed (traced from both ends or in 2+ shots)",
-                {
-                    "confirmed": "confirmed by several screenshots",
-                    "icon": "confirmed by its icon",
-                    "single": "only one screenshot shows it",
-                    "disputed": "1 of 2 screenshots, kept: a path reaches it",
-                    "doubtful": "doubtful: one screenshot, no icon, no path",
-                    "removed": "deleted by you" if n.get("why") == "removed by you" else "removed",
-                }.get(n["status"], n["status"]),
             ]
-            if by_you and n.get("origin") == "by you":
-                lines.pop()  # (not "confirmed by several screenshots": none found it)
+            # why it is a map (the selected box's details: "reason"), its landmark's lines with it
+            reason: list[str] = []
+            if n.get("origin") != "by you":  # (one added by you: none found it, so not "confirmed by several")
+                reason.append(
+                    {
+                        # (no count of the screenshots that show it here: "Seen" says it, the one split; "1 of 2" said
+                        # the check's own, which leaves out the screenshots' edges)
+                        "confirmed": (
+                            "confirmed by several screenshots"
+                            if clear >= 2
+                            else f"confirmed by detection, though {clear or 'no'} screenshot shows it clearly"
+                        ),
+                        "icon": "confirmed by its icon",
+                        "single": "only one screenshot found it",
+                        "disputed": "only one screenshot found it, kept: a path reaches it",
+                        "doubtful": "doubtful: one screenshot found it, no icon, no path",
+                        "removed": "deleted by you" if n.get("why") == "removed by you" else "removed",
+                    }.get(n["status"], n["status"])
+                )
+            # the selected box's details (user's design): how many screenshots show it (clearly, of its area: the box's
+            # "Screenshots: 4/7"; a map added by hand too, none found it), the version of the last whole-atlas
+            # re-check, its state (from later versions); why it is a map: "reason", below
+            out["seen"] = [clear, len(shots)]
+            out["detected"] = (self.atlas.last_check or {}).get("version")
+            if n.get("state"):
+                out["state"] = n["state"]
+            if i in D.get("potential", {}):
+                out["biome"] = D["potential"][i][0]
             out["removed"] = n["status"] == "removed"
             out["added"] = n.get("origin") == "by you"
             if n.get("abyss"):
-                lines.append(
+                reason.append(
                     {"start": "Abyss chain: first map", "final": "Abyss chain: final map"}.get(
                         n["abyss"], "Abyss chain"
                     )
                 )
             lines += state_lines(n)
             if n.get("tower"):
-                lines.append("Tower foot (path endpoint)")
+                reason.append("Tower foot (path endpoint)")
             if i in D.get("potential", {}):
-                lines.append(self.potential_text(i))
+                reason.append(self.potential_text(i))
             if self.ground_text(i):
-                lines.append(self.ground_text(i))
+                reason.append(self.ground_text(i))
             if self.near_city_text(i):
-                lines.append(self.near_city_text(i))
+                reason.append(self.near_city_text(i))
             if n.get("origin") == "from icon":
-                lines.append("map base not detected; placed under its icon")
+                reason.append("map base not detected; placed under its icon")
             for k in marks:
-                lines += (
+                reason += (
                     [f"{self.landmark_name(k)}:"] + [f"  {t}" for t in self._landmark_lines(k)]
                     if k == marks[0]
                     else [f"{self.landmark_name(k)} here"]
                 )
+            lines += reason
+            out["reason"] = reason
             if marks:
                 out["landmark"] = marks[0]
                 # what's needed to change that landmark from its map: a click on a landmark selects its map, whose
@@ -262,6 +352,7 @@ class QueryMixin:
             p = V["paths"][i]
             a, b = V["nodes"][p["a"]], V["nodes"][p["b"]]
             out["title"] = f"Path: map #{p['a']} - map #{p['b']}"
+            out["ends"] = [p["a"], p["b"]]  # (its box names both maps: user)
             # the whole path, for the selection to light it up end to end as the old window did (user)
             out["line"] = p.get("line") or [[a["x"], a["y"]], [b["x"], b["y"]]]
             lines += [
@@ -307,15 +398,17 @@ class QueryMixin:
             if b.get("note"):
                 lines.append(b["note"])
             out.update(name=b["name"], group=bm_group(b), note=b.get("note", ""), colour=b.get("colour", ""),
-                       icon=b.get("icon", ""), plain=bool(b.get("plain")))  # fmt: skip
+                       icon=b.get("icon", ""), plain=bool(b.get("plain")),
+                       hidden=bool(b.get("hidden")))  # (its box's Hide / Show bookmark)  # fmt: skip
         x, y = self.item_pos(kind, i)
         lines.append(f"position {x:.0f}, {y:.0f}")
         out.update(lines=lines, x=x, y=y)
         if kind != "bookmark":
-            bm = self.bookmark_at(x, y)
+            # a map's: the one asked for, else the map's own (map_bookmark: on it, its landmark or one of its icons);
+            # anything else's: the one on its spot
+            mine = asked if asked is not None else self.map_bookmark(i) if kind == "node" else None
+            bm = mine if kind == "node" else self.bookmark_at(x, y)
             lm = out.get("on_landmark")
-            if bm is None and lm:  # one made on its landmark, which stands up to LANDMARK_NODE_REACH away (self review)
-                bm = self.bookmark_at(lm["x"], lm["y"])
             out["bookmark"] = bm
             # its own name, group and note with it: the page edits it from these (with the list's, which comes
             # separately, an edit could pair this id with another moment's list, or guess them before it loaded:
@@ -330,6 +423,7 @@ class QueryMixin:
                     "colour": b.get("colour", ""),
                     "icon": b.get("icon", ""),
                     "plain": bool(b.get("plain")),
+                    "hidden": bool(b.get("hidden")),  # (the box's Hide / Show bookmark)
                 }
             # a map with a landmark is named after it ("Vaal city", not "Map #12")
             named = ("landmark", lm["id"]) if lm else (kind, i)
@@ -348,7 +442,8 @@ class QueryMixin:
             ["added by you"]
             if lm.get("added")
             else [
-                f"found in {n_seen} of {lm.get('could', n_seen)} screenshot(s)",
+                # (not "of" the check's own count: its map's "Seen: 1 of 2" said another, app check)
+                f"found in {n_seen} screenshot(s)",
                 f"confidence {lm.get('conf', 1.0):.2f}, detected by {lm.get('source', 'you')}",
             ]
         )
@@ -441,7 +536,7 @@ class QueryMixin:
         return best
 
     def _pick_path(self, x: float, y: float, z: float, fl: dict) -> tuple[str, int] | None:
-        """Return the shown path within 7 screen px of a point.
+        """Return the shown path within PICK_PATH_PX screen px of a point (the hover finds it as near).
 
         Args:
             x: Atlas x.
@@ -452,15 +547,24 @@ class QueryMixin:
         Returns:
             ("path", index), or None.
         """
-        N = self.V["nodes"]
-        node_ok = [self.node_shown(n, fl) for n in N]
+        # one model throughout, the tiles' source taken once (read from the session part by part, a rebuild in
+        # between had its maps looked up in the next model: CodeRabbit)
+        src = self._source
+        N = src.V["nodes"]
+        node_ok = [self.node_shown(i, fl, src) for i in range(len(N))]
         q = np.array([x, y], float)
-        best, bd = None, 7.0 / max(z, 1e-9)
-        for k, p in enumerate(self.V["paths"]):
+        best, bd = None, PICK_PATH_PX / max(z, 1e-9)
+        for k, p in enumerate(src.V["paths"]):
             if not self.path_shown(p, node_ok, fl):
                 continue
-            L = np.array(p.get("line") or [[N[p["a"]]["x"], N[p["a"]]["y"]], [N[p["b"]]["x"], N[p["b"]]["y"]]], float)
-            L[0], L[-1] = (N[p["a"]]["x"], N[p["a"]]["y"]), (N[p["b"]]["x"], N[p["b"]]["y"])
+            # the line the map draws (its stored line as it is), joined to its maps where its ends stop short: the
+            # ends were moved onto the maps, so a line ending away from its map (a trace stopping at the map's rim) was
+            # looked for along another line, and its long first leg couldn't be clicked (user: map #257 - #11923)
+            ends = np.array([[N[p["a"]]["x"], N[p["a"]]["y"]], [N[p["b"]]["x"], N[p["b"]]["y"]]], float)
+            L = np.array(p.get("line") or ends, float)
+            if np.hypot(*(L[0] - ends[1])) < np.hypot(*(L[0] - ends[0])):  # (stored from b to a)
+                ends = ends[::-1]
+            L = np.vstack([ends[:1], L, ends[1:]])
             lo, hi = L.min(axis=0) - bd, L.max(axis=0) + bd
             if not (lo[0] <= x <= hi[0] and lo[1] <= y <= hi[1]):
                 continue
@@ -492,6 +596,7 @@ class QueryMixin:
 
         near = self.ui_settings()["near_only"]
         nc = self.D.get("near_city", {})
+        marked = set(self.bookmark_maps().values())  # (the maps with a bookmark: map_bookmark's rule)
         rows = []
         for k, (kind, i) in enumerate(hits):
             v = self.item_node(kind, i)
@@ -540,7 +645,12 @@ class QueryMixin:
                     "map": v if kind != "bookmark" else None,
                     "icons": [{"name": r, "label": icon_name(r)} for r in icons],
                     "note": note,
-                    "bookmarked": kind != "bookmark" and self.bookmark_at(x, y) is not None,
+                    "bookmarked": kind != "bookmark"
+                    and (
+                        v in marked
+                        if kind in ("node", "landmark") and v is not None
+                        else self.bookmark_at(x, y) is not None
+                    ),
                     "at": at,
                 }
             )
@@ -695,26 +805,75 @@ class QueryMixin:
         """
         out = []
         for f in self.atlas.frames if self.atlas else []:
-            H = core.screen_to_atlas(np.array(f["M"], float), self.atlas.frame_R(f))
-            p = core.persp(np.linalg.inv(H), [[x, y]])[0]
-            if 0 <= p[0] < f["w"] and 0 <= p[1] < f["h"]:
-                out.append((f, float(p[0]), float(p[1])))
+            sp, inside = self._in_shot(f, [[x, y]])
+            if inside[0]:
+                out.append((f, float(sp[0, 0]), float(sp[0, 1])))
         out.sort(key=lambda t: max(abs(t[1] / t[0]["w"] - 0.5), abs(t[2] / t[0]["h"] - 0.5)))
         return out
 
-    def sources(self, x: float, y: float) -> list[dict]:
-        """Return the screenshots that show a spot (Screenshots of this spot).
+    def _in_shot(self, f: dict, pts) -> tuple[np.ndarray, np.ndarray]:
+        """Where atlas points fall in a screenshot: the one test of which screenshots show a spot (frames_at, and
+        clear_counts for every map at once).
+
+        Args:
+            f: A placed screenshot's record.
+            pts: Atlas points, anything numpy reshapes to (n, 2).
+
+        Returns:
+            (their px (n, 2), whether its picture covers each (n,)).
+        """
+        H = core.screen_to_atlas(np.array(f["M"], float), self.atlas.frame_R(f))
+        sp = core.persp(np.linalg.inv(H), np.asarray(pts, float).reshape(-1, 2))
+        return sp, (sp[:, 0] >= 0) & (sp[:, 0] < f["w"]) & (sp[:, 1] >= 0) & (sp[:, 1] < f["h"])
+
+    def clear_counts(self, nodes: list[dict]) -> list[int]:
+        """Count, for every map at once, the screenshots that show it clearly: shots_at's split (found there, its
+        picture covers the spot, no HUD over it).
+
+        Find's "only what 2+ screenshots show" counts these, as the box's "Screenshots: 4/7" does (one count, user's
+        rule: it counted detection's own, the screenshots with the HUD over the map too).
+
+        Args:
+            nodes: The model's map nodes.
+
+        Returns:
+            One count per map node, in their order.
+        """
+        found_in: dict[str, list[int]] = {}
+        for i, n in enumerate(nodes):
+            for name in set(n.get("frames") or []):
+                found_in.setdefault(name, []).append(i)
+        counts = np.zeros(len(nodes), int)
+        for f in self.atlas.frames if self.atlas else []:
+            idx = found_in.get(f["name"])
+            if idx:
+                sp, inside = self._in_shot(f, [[nodes[i]["x"], nodes[i]["y"]] for i in idx])
+                np.add.at(counts, idx, inside & ~_on_hud(f, sp))
+        return counts.tolist()
+
+    def shots_at(self, x: float, y: float, node: dict | None = None) -> list[dict]:
+        """Find the screenshots that show a spot, best view first, and on a map which of them show it clearly.
+
+        The one split behind a map's screenshots (user's rule, one count everywhere: the selected box's "Screenshots:
+        4/7", its Details and its Screenshots window): the area is every screenshot whose picture covers the spot,
+        detection or not (7); the map shows clearly in those where detection saw it and the game's HUD doesn't cover its
+        spot (4). Detection's own count (5 here) also held the one with the spot under the HUD.
 
         Args:
             x: Atlas x.
             y: Atlas y.
+            node: The map node there (its "frames": the screenshots detection saw it in), or None on a spot with no
+                map.
 
         Returns:
             [{"name", "w", "h", "px", "py" (the spot in its px), "box" (the RF-DETR box of the map node it found
-            there, xyxy in its px, or None), "exists"}].
+            there, xyxy in its px, or None), "exists"}]; on a map also "found", "hud" (the HUD over its spot) and
+            "clear".
         """
-        return [
-            {
+        found = set(node.get("frames") or []) if node is not None else None
+        out = []
+        for f, px, py in self.frames_at(x, y):
+            shot = {
                 "name": f["name"],
                 "w": f["w"],
                 "h": f["h"],
@@ -723,8 +882,28 @@ class QueryMixin:
                 "box": saved_node_box(self.atlas, f, px, py),
                 "exists": self.atlas.has_picture(f["path"]),
             }
-            for f, px, py in self.frames_at(x, y)
-        ]
+            if found is not None:
+                # (the HUD said too when detection missed it: it is why, app check)
+                shot["found"], shot["hud"] = f["name"] in found, bool(_on_hud(f, np.array([[px, py]]))[0])
+                shot["clear"] = shot["found"] and not shot["hud"]
+            out.append(shot)
+        return out
+
+    def sources(self, x: float, y: float, node: int | None = None) -> list[dict]:
+        """Return the screenshots that show a spot (Screenshots of this spot), of a map which show it clearly.
+
+        Args:
+            x: Atlas x.
+            y: Atlas y.
+            node: The map they are asked for (a map node's index; its own spot is taken), or None for a spot on no
+                map (its area alone).
+
+        Returns:
+            As shots_at.
+        """
+        N = self.V["nodes"]
+        n = N[node] if node is not None and 0 <= node < len(N) else None
+        return self.shots_at(n["x"], n["y"], n) if n is not None else self.shots_at(x, y)
 
     def screenshot_jpeg(self, name: str, width: int = 0) -> bytes | None:
         """Return a screenshot of the atlas as JPEG, scaled down to a width.
@@ -752,15 +931,26 @@ class QueryMixin:
         """Return the map graph the page finds routes on: the maps shown and the paths between them.
 
         Returns:
-            {"nodes": [{"id", "x", "y", "icons", "status", "state"}], "edges": [{"a", "b", "line"?}]}; "state" is
-            the map node's state (grey / blue / green / red, finalize.states; "" when no screenshot named it): routes
-            never run green or red maps.
+            {"nodes": [{"id", "x", "y", "icons", "status", "state", "count" (its icons, each one), "landmark"? {"kind",
+            "name"}}], "edges": [{"a", "b", "id" (the path's), "line"?}]}. "state" is the map node's state (grey /
+            blue / green / red, finalize.states; "" when no screenshot named it): routes never run green or red maps.
+            (count and landmark: the map's tooltip, its rarity and kind.)
         """
         fl = self._flags()
-        N = self.V["nodes"]
-        ok = [self.node_shown(n, fl) for n in N]
-        nodes = [
-            {
+        # one model throughout, the tiles' source taken once (read from the session part by part, a rebuild in
+        # between had its maps looked up in the next model: CodeRabbit)
+        src = self._source
+        V, D = src.V, src.D
+        N = V["nodes"]
+        ok = [self.node_shown(i, fl, src) for i in range(len(N))]
+        marks: dict[int, int] = {}
+        for k, v in sorted(D.get("landmark_node", {}).items(), reverse=True):  # (the first one of a map kept)
+            marks[v] = k
+        nodes = []
+        for i, n in enumerate(N):
+            if not ok[i]:
+                continue
+            node = {
                 "id": i,
                 "x": n["x"],
                 "y": n["y"],
@@ -768,17 +958,31 @@ class QueryMixin:
                 "status": n["status"],
                 "state": n.get("state") or "",
             }
-            for i, n in enumerate(N)
-            if ok[i]
-        ]
+            node["count"] = len(n.get("icons") or [])
+            if i in marks:
+                node["landmark"] = {"kind": V["landmarks"][marks[i]]["kind"], "name": self.landmark_name(marks[i], src)}
+            nodes.append(node)
         edges = []
-        for p in self.V["paths"]:
+        for k, p in enumerate(V["paths"]):
             if self.path_shown(p, ok, fl):
-                e = {"a": p["a"], "b": p["b"]}
+                e = {"a": p["a"], "b": p["b"], "id": k}  # (id: the hover tip finds a path drawn under the mouse)
                 if len(p.get("line") or []) > 2:
                     e["line"] = p["line"]
                 edges.append(e)
         return {"nodes": nodes, "edges": edges}
+
+
+def _on_hud(f: dict, sp: np.ndarray) -> np.ndarray:
+    """Tell which screen points of a screenshot the game's HUD covers (a map there doesn't show clearly).
+
+    Args:
+        f: A placed screenshot's record.
+        sp: Points in its px, (n, 2).
+
+    Returns:
+        (n,) bool.
+    """
+    return core.on_hud_mask(sp, f["w"], f["h"])
 
 
 def _pkind(label: str) -> str:

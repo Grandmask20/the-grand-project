@@ -2,10 +2,10 @@
 
     python -m tools.detection_dataset_annotator.node_truth atlas_test_data/map_state_change/*/states.json [--dry-run]
 
-A ``states.json`` (``tools/node_state_sheet.py``) lists, for each screenshot of its folder, the map nodes a person
+A ``states.json`` (``tools/node_state_sheet``) lists, for each screenshot of its folder, the map nodes a person
 checked on a contact sheet of the classical detector's map nodes, with each one's state. The sheet showed every map
-node the detector found that was not hidden and whose crop fit on the screen (``node_state_sheet._positions``); the
-person left out those that are no map node ("none"). So, for every unreviewed store screenshot a ``states.json``
+node the detector found that was not hidden and whose crop fit on the screen (``node_state_sheet.sheets._positions``);
+the person left out those that are no map node ("none"). So, for every unreviewed store screenshot a ``states.json``
 lists, the classical detector is run again to know which map nodes the sheet showed, and each map node box:
 
 - at a checked position (``ANNOTATOR_NODE_TRUTH_REACH``) is kept as it is (its class stays the ground guess: the
@@ -182,7 +182,7 @@ def seed_store_nodes(
 def main(argv: list[str] | None = None) -> int:
     """Clean the review store's map node boxes from ``states.json`` files and print what changed."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("states", nargs="+", help="states.json files (tools/node_state_sheet.py save)")
+    parser.add_argument("states", nargs="+", help="states.json files (tools.node_state_sheet save)")
     parser.add_argument("--output-dir", default=K.ANNOTATOR_DEFAULT_OUTPUT_DIR, help="the annotator's output folder")
     parser.add_argument("--dry-run", action="store_true", help="report what would change, change nothing")
     args = parser.parse_args(argv)

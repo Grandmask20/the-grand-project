@@ -25,12 +25,14 @@ import { useEventStream } from "@/hooks/app/UseEventStream";
 import { useMeta } from "@/hooks/app/UseMeta";
 import { usePageLog } from "@/hooks/app/UsePageLog";
 import { useAtlasActions } from "@/hooks/atlas/UseAtlasActions";
+import { useTimelapseBack } from "@/hooks/replay/UseTimelapseBack";
 
 /** The app's one page: top bar, side panel, the map, the status line, and the dialogs. */
 export function AtlasPage() {
 	const connected = useEventStream();
 	usePageLog();
 	const state = useAppState();
+	useTimelapseBack(); // (a reload with the timelapse open brings it back: user)
 	const meta = useMeta();
 	const actions = useAtlasActions();
 	const [dragging, setDragging] = useState(false);
@@ -51,7 +53,11 @@ export function AtlasPage() {
 	// a new map image grid (another atlas, a rebuilt map image) makes a new map
 	const mapKey = map ? `${s.atlas?.path}|${JSON.stringify(map.grid)}|${map.zmax}` : "";
 
+	// only a drag carrying files is screenshots being dropped: text dragged across the map was taken for a drop, and
+	// said "Drop screenshot image files" (app check); for anything else the page stays as it is
+	const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 	const onDrop = (e: DragEvent) => {
+		if (!carriesFiles(e)) return;
 		e.preventDefault();
 		setDragging(false);
 		void actions.dropFiles([...e.dataTransfer.files]);
@@ -66,6 +72,7 @@ export function AtlasPage() {
 				<main
 					className={`flex min-w-0 flex-1 flex-col bg-black ${s.settings.ui.side === "right" ? "-order-1" : ""}`}
 					onDragOver={(e) => {
+						if (!carriesFiles(e)) return;
 						e.preventDefault();
 						setDragging(true);
 					}}

@@ -58,13 +58,18 @@ const GEN_FREE = [
 	"/api/atlas/new",
 	"/api/atlas/folder",
 	"/api/fs",
-	"/api/replay/close",
 ];
 const genFree = (path: string) => GEN_FREE.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`));
 
 export interface Http {
 	get<T>(path: string, params?: Record<string, string | number | boolean | undefined>): Promise<T>;
-	send<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T>;
+	/** `keepalive`: the request outlives the page (a line said as the page is left or reloaded). */
+	send<T>(
+		method: "POST" | "PATCH" | "DELETE",
+		path: string,
+		body?: unknown,
+		opts?: { keepalive?: boolean },
+	): Promise<T>;
 	upload<T>(path: string, file: Blob, name: string): Promise<T>;
 	url(path: string, params?: Record<string, string | number | boolean | undefined>): string;
 }
@@ -118,7 +123,7 @@ export function createHttp(base = "", fetcher: typeof fetch = (...args) => fetch
 	return {
 		url,
 		get: (path, params) => call(path, url(path, params), { method: "GET" }, atlasGen),
-		send: (method, path, body) => {
+		send: (method, path, body, opts) => {
 			const sent = atlasGen;
 			return call(
 				path,
@@ -127,6 +132,7 @@ export function createHttp(base = "", fetcher: typeof fetch = (...args) => fetch
 					method,
 					headers: { "Content-Type": "application/json", "X-Grand": "1", ...genHeader(sent) },
 					body: body === undefined ? undefined : JSON.stringify(body),
+					...(opts?.keepalive ? { keepalive: true } : {}),
 				},
 				sent,
 			);

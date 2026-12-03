@@ -54,12 +54,16 @@ void main() {
 	float hs = u_size / c0.w;
 	// the selected icon's quad is bigger, for the ring drawn round it (the flat map's ring lay on the ground: user)
 	float grow = abs(a_info.w - u_sel) < 0.5 ? 1.35 : 1.0;
+	// a type whose ring reaches past the plain one has corners at its room (> 1): drawn that much bigger, its picture
+	// still filling the quad (v_local and v_uv in the picture's own units)
+	float room = abs(a_corner.x);
+	vec2 own = a_corner / room;
 	vec2 off = vec2(a_corner.x * grow + a_info.x * ${(ROW / HALF).toFixed(4)}, a_corner.y * grow) * hs * 2.0 / u_view;
-	v_local = a_corner * grow;
+	v_local = own * grow;
 	v_code = codeBytes(a_info.w + 1.0); // (made here, in full precision, as the paths' and models')
 	v_sel = grow > 1.0 ? 1.0 : 0.0;
 	gl_Position = vec4((c0.xy / c0.w + off) * c0.w, c0.z, c0.w);
-	v_uv = mix(a_uv.xy, a_uv.zw, a_corner * 0.5 + 0.5);
+	v_uv = mix(a_uv.xy, a_uv.zw, own * 0.5 + 0.5);
 	v_show = a_info.z < u_pos ? 1.0 : 0.0;
 }`;
 
@@ -111,10 +115,12 @@ export class IconLayer3D implements CustomLayerInterface {
 	private dirty = false;
 	models = true;
 	pos = 1e9; // the replay's step (no replay: everything)
-	/** Atlas units -> mercator units (scale / world). */
+	/** k: atlas units -> mercator units (scale / world); picture: an icon type's picture; rooms: the types drawn
+	 * bigger, and by how much (iconRooms: their rings reach past the plain one). */
 	constructor(
 		private readonly k: number,
 		private readonly picture: (name: string) => Promise<CanvasImageSource | null>,
+		private readonly rooms: Record<string, number> = {},
 	) {}
 
 	onAdd(map: MapLibreMap, gl: WebGLRenderingContext | WebGL2RenderingContext): void {
@@ -220,9 +226,10 @@ export class IconLayer3D implements CustomLayerInterface {
 			const v0 = (Math.floor(i / COLS) * CELL) / H;
 			const u1 = u0 + CELL / W;
 			const v1 = v0 + CELL / H;
+			const room = this.rooms[ic.name] ?? 1;
 			for (const [cx, cy] of corners) {
 				// y grows down the picture, up the screen: the top corners (cy = 1) take the picture's top (v0)
-				data.set([m.x, m.y, cx, cy, ic.slot, ic.lift, ic.step, ic.id, u0, v1, u1, v0], o);
+				data.set([m.x, m.y, cx * room, cy * room, ic.slot, ic.lift, ic.step, ic.id, u0, v1, u1, v0], o);
 				o += 12;
 			}
 		}

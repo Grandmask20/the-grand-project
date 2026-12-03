@@ -1,6 +1,28 @@
+import type { Bookmark, BookmarkGroup } from "@/domain/bookmarks/Bookmarks";
 import type { ItemInfo } from "@/domain/map/ItemInfo";
 import type { Point } from "@/logic/Geo";
 import type { BookmarkEdit } from "@/store/AppStore";
+
+/** A bookmark with its group's name. */
+export type GroupedBookmark = Bookmark & { group: string };
+
+/** The bookmarks standing on some maps, with their groups' names: by the app's rule, each bookmark's `map` (the page
+ * kept a copy of its distance, which could part from it: self review). */
+export function bookmarksOnMaps(groups: BookmarkGroup[], ids: Iterable<number>): GroupedBookmark[] {
+	const on = new Set(ids);
+	return groups.flatMap((g) =>
+		g.items.filter((b) => b.map !== undefined && on.has(b.map)).map((b) => ({ ...b, group: g.name })),
+	);
+}
+
+/** The bookmark on map `id`: where it has more, the one nearest the map's spot `at`, as its details name it
+ * (`bookmark_of`); null when it has none. */
+export function bookmarkOnMap(groups: BookmarkGroup[], id: number, at?: Point): GroupedBookmark | null {
+	const away = (b: Bookmark) => (at ? Math.hypot(b.x - at[0], b.y - at[1]) : 0);
+	let best: GroupedBookmark | null = null;
+	for (const b of bookmarksOnMaps(groups, [id])) if (!best || away(b) < away(best)) best = b;
+	return best;
+}
 
 /** The bookmark an item is, or the one on it (a bookmarked map): ready to edit, or null when it has none.
  *

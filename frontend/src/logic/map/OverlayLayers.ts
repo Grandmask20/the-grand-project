@@ -1,7 +1,9 @@
-import type { LayerSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from "maplibre-gl";
 import type { Meta } from "@/domain/app/Meta";
+import type { UiSettings } from "@/domain/app/UiSettings";
 import type { Geo } from "@/logic/Geo";
-import { findRing, visibility } from "./AtlasLayers";
+import { findRing, mapColours, ringSymbol, visibility } from "./AtlasLayers";
+import { ringTint } from "./RingTint";
 import { ringRadius, worldSize } from "./Sizes";
 
 /**
@@ -16,8 +18,10 @@ const hollow = (colour: string, width: number) => ({
 	"circle-stroke-width": width,
 });
 
-/** The selection: a ring on a map node or an icon, or a whole path lit up (as the old window). */
+/** The selection: the game's favoured-map glow on a map node or an icon (user's pick), or a whole path lit up (as the
+ * old window). */
 export function selectionLayers(geo: Geo, meta: Meta, ringOn: boolean): Spec[] {
+	const ring = ringSymbol("selected", "ring-selected", { source: "selected" }, geo);
 	return [
 		{
 			id: "selected-path",
@@ -26,22 +30,12 @@ export function selectionLayers(geo: Geo, meta: Meta, ringOn: boolean): Spec[] {
 			layout: { "line-cap": "round", "line-join": "round" },
 			paint: { "line-color": meta.colours.select, "line-width": 4, "line-opacity": 0.95 },
 		},
-		{
-			id: "selected",
-			type: "circle",
-			source: "selected",
-			layout: { visibility: visibility(ringOn) },
-			paint: {
-				"circle-radius": ringRadius(geo, 10),
-				...hollow(meta.colours.select, 3),
-				"circle-color": "rgba(255,255,255,0.10)",
-			},
-		},
+		{ ...ring, layout: { ...ring.layout, visibility: visibility(ringOn) } } as Spec,
 	];
 }
 
 /** A search's results, ringed as Find's highlight is. */
-export const hitLayers = (geo: Geo, meta: Meta): Spec[] => findRing("hits", { source: "hits" }, geo, meta);
+export const hitLayers = (geo: Geo): Spec[] => [findRing("hits", { source: "hits" }, geo)];
 
 /** The red mark of a go-to. */
 export const gotoLayer = (): Spec => ({
@@ -51,27 +45,42 @@ export const gotoLayer = (): Spec => ({
 	paint: { "circle-radius": 12, ...hollow("#ff4040", 3) },
 });
 
+/** The routes' green: every route shown has the route planner's look (user: a saved route showed the old look). */
+const ROUTE_GREEN = "#7cff6b";
+const ROUND = { "line-cap": "round" as const, "line-join": "round" as const };
+type From = { source: string; filter?: FilterSpecification };
+
+/** A route's line in the route planner's look: `id` in its green (`colour`) over `<id>-casing`, black. */
+function routeLine(id: string, from: From, layout: Record<string, unknown>, colour: unknown = ROUTE_GREEN): Spec[] {
+	return [
+		{
+			id: `${id}-casing`,
+			type: "line",
+			...from,
+			layout,
+			paint: { "line-color": "#000000", "line-width": 9, "line-opacity": 0.7 },
+		},
+		{ id, type: "line", ...from, layout, paint: { "line-color": colour, "line-width": 5 } },
+	] as Spec[];
+}
+
+/** A route's maps ringed in its green. */
+function routeMaps(id: string, from: From, geo: Geo, layout?: Record<string, unknown>): Spec {
+	return {
+		id,
+		type: "circle",
+		...from,
+		...(layout && { layout }),
+		paint: { "circle-radius": ringRadius(geo, 1), ...hollow(ROUTE_GREEN, 3) },
+	} as Spec;
+}
+
 /** The route: a green line edged in black (`route`) and its maps ringed (`route-nodes`). */
 export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec; here: Spec } {
-	const layout = { visibility: visibility(on), "line-cap": "round" as const, "line-join": "round" as const };
+	const shown = { visibility: visibility(on) };
 	return {
-		line: [
-			{
-				id: "route-casing",
-				type: "line",
-				source: "route",
-				layout,
-				paint: { "line-color": "#000000", "line-width": 9, "line-opacity": 0.7 },
-			},
-			{ id: "route", type: "line", source: "route", layout, paint: { "line-color": "#7cff6b", "line-width": 5 } },
-		],
-		nodes: {
-			id: "route-nodes",
-			type: "circle",
-			source: "route-nodes",
-			layout: { visibility: visibility(on) },
-			paint: { "circle-radius": ringRadius(geo, 1), ...hollow("#7cff6b", 3) },
-		},
+		line: routeLine("route", { source: "route" }, { ...shown, ...ROUND }),
+		nodes: routeMaps("route-nodes", { source: "route-nodes" }, geo, shown),
 		// the map you are on, on a route tracked: filled, so it stands out from the rings still to run
 		here: {
 			id: "route-here",
@@ -80,7 +89,7 @@ export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec;
 			layout: { visibility: visibility(on) },
 			paint: {
 				"circle-radius": ringRadius(geo, 1),
-				"circle-color": "#7cff6b",
+				"circle-color": ROUTE_GREEN,
 				"circle-opacity": 0.55,
 				"circle-stroke-color": "#000000",
 				"circle-stroke-width": 2,
@@ -88,6 +97,78 @@ export function routeLayers(geo: Geo, on: boolean): { line: Spec[]; nodes: Spec;
 		},
 	};
 }
+
+/** Hover peek's teal: the hovered map's paths and the maps they go to (user: teal is fine). */
+export const HOVER_TEAL = "#5dcaa5";
+
+/** Hover peek (HoverPeek): the map under the mouse in the game's glow (user's pick: gembgroundglow), its paths and
+ * the maps they go to lit in teal. */
+export function hoverLayers(geo: Geo): { lines: Spec; maps: Spec; ring: Spec } {
+	return {
+		lines: {
+			id: "hover-lines",
+			type: "line",
+			source: "hover-peek",
+			filter: ["==", ["geometry-type"], "LineString"],
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: { "line-color": HOVER_TEAL, "line-width": 4, "line-opacity": 0.9 },
+		},
+		// its neighbours: the gem glow in teal (user: teal is fine, but the right picture)
+		maps: ringSymbol(
+			"hover-maps",
+			ringTint(HOVER_TEAL),
+			{ source: "hover-peek", filter: ["all", ["==", ["geometry-type"], "Point"], ["!", ["get", "here"]]] },
+			geo,
+		),
+		ring: ringSymbol(
+			"hover-ring",
+			"ring-hover",
+			{ source: "hover-peek", filter: ["all", ["==", ["geometry-type"], "Point"], ["get", "here"]] },
+			geo,
+		),
+	};
+}
+
+/** A colour turned inside out (white <-> black, blue <-> orange), worked out by MapLibre from any colour value. */
+export function invertColour(c: string | ExpressionSpecification): ExpressionSpecification {
+	const rgba: ExpressionSpecification = ["to-rgba", ["to-color", c] as ExpressionSpecification];
+	const ch = (i: number): ExpressionSpecification => ["-", 255, ["at", i, rgba]];
+	return ["rgb", ch(0), ch(1), ch(2)];
+}
+
+/** Box select's blue: the box dragged, the picked maps' rings, their fill in the map icons style. */
+export const PICK_BLUE = "#4da3ff";
+
+/**
+ * The maps a shift-drag box picked, filled (user): a disc filling the ring's whole circle, sized as the ring is (an
+ * overlay of the map's own style didn't grow as the ring did): blue in the map icons style; as circles or squares in
+ * the map's inverted colour, bordered ones edged in their border's inverted colour. Over the atlas's own map layer,
+ * only the picked ones.
+ */
+export function pickedMapLayers(geo: Geo, meta: Meta, style: UiSettings["style"], ids: number[]): Spec[] {
+	const { mapColour, solid, iconFill, border } = mapColours(meta, style);
+	const icons = style.map_style === "map icons";
+	const disc = ringSymbol(
+		"box-picked-maps",
+		"ring-disc",
+		{ source: "atlas", "source-layer": "maps", filter: ["in", ["get", "id"], ["literal", ids]] as FilterSpecification },
+		geo,
+	);
+	return [
+		{
+			...disc,
+			paint: {
+				"icon-color": icons ? PICK_BLUE : invertColour(solid ? mapColour : iconFill),
+				"icon-opacity": 0.9,
+				...(icons || solid ? {} : { "icon-halo-color": invertColour(border), "icon-halo-width": 2 }),
+			},
+		} as Spec,
+	];
+}
+
+/** The maps a shift-drag box picked (BoxSelect): the gem glow in blue (as the other rings: the game's glows). */
+export const boxPickedLayer = (geo: Geo): Spec =>
+	ringSymbol("box-picked", ringTint(PICK_BLUE), { source: "box-picked" }, geo);
 
 /** The screenshots added last, outlined, the newest brightest. */
 export const recentLayer = (meta: Meta, on: boolean): Spec => ({
@@ -162,29 +243,18 @@ export const savedRouteLayer = (meta: Meta, on: boolean): Spec => ({
 /** A saved route's branches on the map. */
 export const ROUTE_BRANCH = "#4dff6a"; // green, as in the user's sketch (a light blue was lost among the paths)
 
-/** The saved route lit up (clicked in Bookmarks, or its maps being changed): its lines in the selection's colour and
- * its maps ringed, as a selection is, whatever the switches and its eye say. */
-export function litRouteLayers(geo: Geo, meta: Meta): Spec[] {
+/** The saved route lit up (clicked in Bookmarks, or its maps being changed): the route planner's look, whatever the
+ * switches and its eye say. */
+export function litRouteLayers(geo: Geo): Spec[] {
+	// the route planner's look (routeLayers), branches in their own green
 	return [
-		{
-			id: "route-lit",
-			type: "line",
-			source: "route-lit",
-			filter: ["==", ["geometry-type"], "LineString"],
-			layout: { "line-cap": "round", "line-join": "round" },
-			paint: {
-				"line-color": ["case", ["get", "branch"], ROUTE_BRANCH, meta.colours.select],
-				"line-width": 4,
-				"line-opacity": 0.95,
-			},
-		},
-		{
-			id: "route-lit-maps",
-			type: "circle",
-			source: "route-lit",
-			filter: ["==", ["geometry-type"], "Point"],
-			paint: { "circle-radius": ringRadius(geo, 7), ...hollow(meta.colours.select, 2) },
-		},
+		...routeLine("route-lit", { source: "route-lit", filter: ["==", ["geometry-type"], "LineString"] }, ROUND, [
+			"case",
+			["get", "branch"],
+			ROUTE_BRANCH,
+			ROUTE_GREEN,
+		]),
+		routeMaps("route-lit-maps", { source: "route-lit", filter: ["==", ["geometry-type"], "Point"] }, geo),
 	];
 }
 

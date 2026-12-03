@@ -49,8 +49,11 @@ export function FileBrowserDialog() {
 		setName(pick.save ?? "");
 	}, [pick]);
 
+	// the folder listed, in the box: not while you're in it (it landed between a select-all and the typing, and the box
+	// read the start folder with the typed path after it: CI); leaving it untyped shows it then
+	const box = useRef<HTMLInputElement>(null);
 	useEffect(() => {
-		if (listing.data && !edited.current) setTyped(listing.data.path);
+		if (listing.data && !edited.current && document.activeElement !== box.current) setTyped(listing.data.path);
 	}, [listing.data]);
 
 	if (!pick) return null;
@@ -107,11 +110,15 @@ export function FileBrowserDialog() {
 						<ArrowUpIcon />
 					</Button>
 					<Input
+						ref={box}
 						aria-label="Folder"
 						value={typed}
 						onChange={(e) => {
 							edited.current = true;
 							setTyped(e.target.value);
+						}}
+						onBlur={() => {
+							if (listing.data && !edited.current) setTyped(listing.data.path);
 						}}
 						onKeyDown={(e) => e.key === "Enter" && go(typed)}
 						className="font-mono text-xs"

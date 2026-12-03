@@ -86,7 +86,7 @@ def _vector(blurred: np.ndarray) -> np.ndarray:
 def shift_dists(img: np.ndarray, x: float, y: float, F: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
     """Compare the crop at a point with every picture, keeping each picture's best of the +-SHIFT px shifts.
 
-    The icon namer (badges.name_badge) and the map node state namer (detect.node_states) both use it.
+    The icon namer (badges.name_badge) uses it.
 
     Args:
         img: BGR screenshot (1080p px).

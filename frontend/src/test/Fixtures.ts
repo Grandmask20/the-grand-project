@@ -76,7 +76,6 @@ export const meta: Meta = {
 		city: { Vaal: "#3296f0", Ezomyte: "#5ad25a" },
 		bookmark: "#ffd228",
 		select: "#ffffff",
-		hit: "#ffff00",
 		removed: "#ff4646",
 		recent: "#ff00ff",
 		background: "#141619",
@@ -97,6 +96,7 @@ export const meta: Meta = {
 	colour_by: ["off", "by session", "oldest to newest", "times seen"],
 	colour_spreads: ["plasma", "viridis"],
 	tint_alpha: 0.32,
+	pick: { path_px: 7 },
 	replay: {
 		types: ["by time", "spiral"],
 		reveals: ["screenshots", "area"],

@@ -235,6 +235,7 @@ def test_one_taken_out_during_a_question_stays_out(session, tmp_path, monkeypatc
 
     def ask(question, preview=None):
         session.take_waiting(0)  # A taken out by hand while B's question is open
+        assert session.events.log_lines[-1].endswith("to place by hand")  # (its Log tab line: user's rule)
         return False
 
     session.events.ask = ask
@@ -246,7 +247,7 @@ def test_icons_stand_on_a_tower_drawn_for_a_map_node(session):
     with session._lock:
         session.atlas.final["nodes"][4]["tower"] = True  # marked as a tower, with no Tower landmark
     session.rebuild_model()
-    node_ok = [session.node_shown(n, session._flags()) for n in session.V["nodes"]]
+    node_ok = [session.node_shown(i, session._flags()) for i in range(len(session.V["nodes"]))]
     shapes = session._solid_shapes(node_ok)
     tower = max(sh["top"] for sh in shapes if sh["pick"] == ("node", 4) and sh["top"] < 300)
     assert session._model_tops(shapes)[4] == tower > session._model_tops(shapes)[3]  # (it stood on the pillar)
@@ -258,7 +259,7 @@ def test_a_tower_hidden_by_a_filter_isnt_drawn_by_its_map_node(session, monkeypa
         session.atlas.final["nodes"][4]["tower"] = True
         session.atlas.final["landmarks"].append({"kind": "Tower", "x": n4["x"] + 30, "y": n4["y"], "status": "kept"})
     session.rebuild_model()
-    node_ok = [session.node_shown(n, session._flags()) for n in session.V["nodes"]]
+    node_ok = [session.node_shown(i, session._flags()) for i in range(len(session.V["nodes"]))]
     pillar = len([sh for sh in session._solid_shapes(node_ok) if sh["pick"] == ("node", 3)])
     monkeypatch.setattr(type(session), "landmark_shown", lambda self, k, fl, src=None: False)  # ("near only")
     assert len([sh for sh in session._solid_shapes(node_ok) if sh["pick"] == ("node", 4)]) == pillar

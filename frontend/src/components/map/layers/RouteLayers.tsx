@@ -7,11 +7,11 @@ import { layerOn } from "@/logic/map/AtlasLayers";
 import { collection, EMPTY, line, point } from "@/logic/map/Features";
 import { routeLayers } from "@/logic/map/OverlayLayers";
 import { routeMarks } from "@/logic/Routes";
-import { useAppStore } from "@/store/AppStore";
+import { hiddenInTimelapse, useAppStore } from "@/store/AppStore";
 import { MapLayer, MapLayers } from "./MapLayer";
 
 /** The route found (Route tab) or being picked (Route, top bar): the line along its paths and its maps ringed; while
- * tracked, the map you are on marked. */
+ * tracked, the map you are on marked. Hidden while the timelapse is open, kept for after (user). */
 export function RouteLayers() {
 	const { geo } = useMapView();
 	const tracked = useAppStore((s) => s.route);
@@ -20,7 +20,8 @@ export function RouteLayers() {
 	const route = useMemo(() => (draft ? { path: draft, at: undefined } : tracked), [draft, tracked]);
 	const graph = useRouteGraph(!!route);
 	const settings = useShownSettings(); // (with the layers you're working on: user)
-	const on = !settings || layerOn(settings, "Route");
+	const hidden = useAppStore(hiddenInTimelapse);
+	const on = (!settings || layerOn(settings, "Route")) && !hidden;
 
 	const { path, nodes, here } = useMemo(() => {
 		if (!route || !graph || route.path.length < 1) return { path: EMPTY, nodes: EMPTY, here: EMPTY };

@@ -207,8 +207,8 @@ SAVED_CACHE = 400
 def _saved(atlas, f):
     """Load a screenshot's saved detection for the check (up to SAVED_CACHE are kept).
 
-    Detections saved before v0.92 get their dash record added (from the image, once). Map node states named with
-    other pictures than today's (``states_from``: a new freeze) are named again from the image, without finding
+    Detections saved before v0.92 get their dash record added (from the image, once). Map node states named by
+    another decider than today's (``states_from``: a new freeze) are named again from the image, without finding
     anything again (finding vs naming); with the image gone they stay as they were saved.
 
     Args:
@@ -225,8 +225,8 @@ def _saved(atlas, f):
     d = getattr(atlas, "frames_dir", None)
     if d is None or not f.get("sha"):
         return None
-    book = atlas_detect.state_pictures()  # one set of pictures: the cache key, the names and their stamp
-    stamp = book["stamp"]
+    decider = atlas_detect.state_decider()  # one decider: the cache key, the names and their stamp
+    stamp = decider["stamp"]
     key = (f["sha"], stamp)
     if key in _SAVED:
         _SAVED[key] = _SAVED.pop(key)
@@ -243,7 +243,7 @@ def _saved(atlas, f):
         return None
     dashes = any(k not in data for k in ("dash_pts", "seen_grid", "wall_grid", "amber_pts"))
     states = data.get("states_from") != stamp
-    fresh = True  # its states named with today's pictures: kept under today's stamp
+    fresh = True  # its states named by today's decider: kept under today's stamp
     if dashes or states:
         img = atlas.image(f["path"])  # (the screenshot, else its copy)
         if img is None and dashes:
@@ -252,7 +252,7 @@ def _saved(atlas, f):
             if dashes:
                 data.update(atlas_detect.dash_record(img))
             if states:
-                named = atlas_detect.name_states(img, data["nodes"], book)
+                named = atlas_detect.name_states(img, data["nodes"], decider)
                 for n, state in zip(data["nodes"], named, strict=True):
                     n["state"] = state
                 data["states_from"] = stamp

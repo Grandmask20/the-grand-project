@@ -21,18 +21,19 @@ import { LayersDock } from "@/components/view/LayersDock";
 import { ViewTab } from "@/components/view/ViewTab";
 import { useAppState } from "@/hooks/app/UseAppState";
 import { useSettings, useUpdateSettings } from "@/hooks/app/UseSettings";
-import { useAppStore } from "@/store/AppStore";
+import { PAGE_NAMES, TAB_NAMES, useAppStore } from "@/store/AppStore";
 import { cn } from "@/utils/Cn";
 import { SideReveal } from "./SideReveal";
 
 // five tabs with icons (user, from banner's mock: "find view and bookmark are 100% things i want"); Auto-add is a
-// page of Atlases, Route of Bookmarks, and Debug of Log (PAGE_OF in the store)
+// page of Atlases, Route of Bookmarks, and Debug of Log (PAGE_OF in the store); their words: TAB_NAMES / PAGE_NAMES,
+// which the Log tab says too
 const TABS: [string, string, LucideIcon][] = [
-	["find", "Find", SearchIcon],
-	["view", "View", SlidersHorizontalIcon],
-	["bookmarks", "Bookmarks", BookmarkIcon],
-	["atlases", "Atlases", FolderOpenIcon],
-	["log", "Log", ScrollTextIcon],
+	["find", TAB_NAMES.find, SearchIcon],
+	["view", TAB_NAMES.view, SlidersHorizontalIcon],
+	["bookmarks", TAB_NAMES.bookmarks, BookmarkIcon],
+	["atlases", TAB_NAMES.atlases, FolderOpenIcon],
+	["log", TAB_NAMES.log, ScrollTextIcon],
 ];
 
 /** The side panel's width range in px (dragging its edge; user: resize the panel, not zoom it). */
@@ -124,8 +125,8 @@ export function SidePanel({ debug }: { debug: boolean }) {
 							tab="bookmarks"
 							label="Bookmarks pages"
 							pages={[
-								["bookmarks", "Bookmarks", <BookmarksTab key="b" />],
-								["route", "Route", <RouteTab key="r" />],
+								["bookmarks", PAGE_NAMES.bookmarks, <BookmarksTab key="b" />],
+								["route", PAGE_NAMES.route, <RouteTab key="r" />],
 							]}
 						/>
 					</TabsContent>
@@ -134,8 +135,8 @@ export function SidePanel({ debug }: { debug: boolean }) {
 							tab="atlases"
 							label="Atlases pages"
 							pages={[
-								["atlases", "Saved atlases", <AtlasesTab key="a" />],
-								["auto", "Auto-add", <AutoAddTab key="w" />],
+								["atlases", PAGE_NAMES.atlases, <AtlasesTab key="a" />],
+								["auto", PAGE_NAMES.auto, <AutoAddTab key="w" />],
 							]}
 						/>
 					</TabsContent>
@@ -147,9 +148,9 @@ export function SidePanel({ debug }: { debug: boolean }) {
 							tab="log"
 							label="Log pages"
 							pages={[
-								["log", "Log", <LogTab key="l" />],
-								...(debug ? [["debug", "Debug", <DebugTab key="d" />] as [string, string, ReactNode]] : []),
-								["experimental", "Experimental", <ExperimentalTab key="e" />],
+								["log", PAGE_NAMES.log, <LogTab key="l" />],
+								...(debug ? [["debug", PAGE_NAMES.debug, <DebugTab key="d" />] as [string, string, ReactNode]] : []),
+								["experimental", PAGE_NAMES.experimental, <ExperimentalTab key="e" />],
 							]}
 						/>
 					</TabsContent>
@@ -166,6 +167,10 @@ export function SidePanel({ debug }: { debug: boolean }) {
 				onPointerDown={onDown}
 				onPointerMove={onMove}
 				onPointerUp={onUp}
+				// (a double-click selected the text across the map, and the next drag on the map dragged it: app check)
+				onMouseDown={(e) => {
+					if (e.detail > 1) e.preventDefault();
+				}}
 				onDoubleClick={() => update.mutate({ ui: { side_width: SIDE_DEFAULT } })}
 				className={cn(
 					"absolute top-0 z-20 h-full w-1.5 cursor-col-resize hover:bg-gold/40",

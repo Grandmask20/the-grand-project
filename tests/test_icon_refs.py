@@ -1,4 +1,4 @@
-"""The pattern match the icon and map node state namers share (icon_refs.shift_dists)."""
+"""The pattern match of the icon namer (icon_refs.shift_dists)."""
 
 import numpy as np
 

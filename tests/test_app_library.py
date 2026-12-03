@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import types
 
 import numpy as np
 import pytest
@@ -20,6 +21,34 @@ def session():
     s = AtlasSession(settings={}, worker=False)
     yield s
     s.shutdown()
+
+
+class _RunsAtOnce:
+    """A thread that runs its target as it starts, in the test's own thread (the card reader's)."""
+
+    def __init__(self, target, args=(), daemon=None):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
+
+
+@pytest.fixture
+def at_once(monkeypatch):
+    """The card reader runs before atlases_payload returns (a thread of its own raced the test's checks); its retry
+    timers are kept, unstarted, for the test to run (returned)."""
+    timers = []
+
+    class Later:
+        def __init__(self, delay, fn):
+            self.delay, self.fn, self.daemon = delay, fn, False
+            timers.append(self)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(library, "threading", types.SimpleNamespace(Thread=_RunsAtOnce, Timer=Later))
+    return timers
 
 
 def test_same_file_and_card_picture_path(tmp_path):
@@ -42,9 +71,18 @@ def test_card_picture_is_the_map_image_shrunk_and_centred(shape):
 
 
 def test_atlas_numbers_count_what_the_map_shows():
-    data = {"final": {"stats": {"nodes_kept": 12}, "icons": [{}, {}]}, "icons": [{}] * 9, "frames": [{}] * 4}
-    assert library.atlas_numbers(data) == {"maps": 12, "icons": 2, "shots": 4}
-    assert library.atlas_numbers({"icons": [{}] * 3}) == {"maps": 0, "icons": 3, "shots": 0}  # not checked yet
+    # as the top bar counts them once it is open, never the check's own count: its saved stats said 4 maps where the
+    # map shows 3, one deleted by hand since (user's rule: one count everywhere, no duplicates)
+    nodes = [{"id": i, "x": 300.0 * i, "y": 0.0, "status": "confirmed"} for i in range(4)]
+    nodes.append({"id": 4, "x": 2000.0, "y": 0.0, "status": "removed"})  # (a duplicate joined: never a map)
+    icons = [{"name": "Breach", "x": 0.0, "y": -20.0}, {"name": "Ritual", "x": 900.0, "y": -20.0}]
+    final = {"nodes": nodes, "paths": [], "landmarks": [], "icons": icons, "stats": {"nodes_kept": 4}}
+    data = {"final": final, "map_edits": [{"x": 0.0, "y": 0.0, "op": "remove"}], "frames": [{}] * 4}
+    assert library.atlas_numbers(data) == {"maps": 3, "icons": 1, "shots": 4}  # (its Breach went with it)
+    # not checked yet (made before the check existed): its own map nodes, as the map shows them
+    raw = [{"id": i, "x": 300.0 * i, "y": 0.0, "frames": [0], "tower": False} for i in range(2)]
+    old = {"nodes": raw, "edges": [], "landmarks": [], "frames": [{}], "icons": [{"name": "Breach", "x": 0, "y": 0}]}
+    assert library.atlas_numbers(old) == {"maps": 2, "icons": 1, "shots": 1}
 
 
 def test_atlas_data_paths_never_hold_the_screenshots(tmp_path):
@@ -110,6 +148,9 @@ def test_remembered_atlases_drop_missing_files_and_keep_names(session, tmp_path)
     assert [a["name"] for a in session.known_atlases()] == ["Mine"]
     session.rename_atlas(str(path), "   ")  # blank: kept
     assert session.known_atlases()[0]["name"] == "Mine"
+    session.rename_atlas(str(path), "Main")
+    assert session.known_atlases()[0]["name"] == "Main"
+    assert session.events.log_lines[-1].endswith("saved atlas renamed to 'Main'")  # (its Log tab line: user's rule)
 
 
 def test_cards_read_the_numbers_of_atlases_not_opened(session, tmp_path):
@@ -118,8 +159,38 @@ def test_cards_read_the_numbers_of_atlases_not_opened(session, tmp_path):
     session.remember_atlas(path)
     assert "numbers" not in session.known_atlases()[0]
     session._read_numbers([str(path)])  # what the card reader does in the background
-    numbers = session.known_atlases()[0]["numbers"]
-    assert numbers["shots"] == 1 and numbers["maps"] >= 0
+    assert session.known_atlases()[0]["numbers"] == {"maps": 15, "icons": 0, "shots": 1}  # (its removed one left out)
+
+
+def test_cards_counted_another_way_are_counted_again(session, tmp_path, monkeypatch, at_once):
+    # (numbers kept from before every count was the same one: never shown again, counted again from the file)
+    (tmp_path / "one").mkdir()
+    path, _pts, _img = make_atlas(tmp_path / "one")
+    session.remember_atlas(path)
+    session.known_atlases()[0]["numbers"] = {"maps": 16, "icons": 0, "shots": 1}  # (the removed map counted too)
+    reads = []
+    monkeypatch.setattr(session, "_read_numbers", reads.append)  # (the reader, started in the background)
+    assert session.atlases_payload()[0]["numbers"] is None and reads == [[str(path)]]
+    type(session)._read_numbers(session, [str(path)])
+    assert session.atlases_payload()[0]["numbers"] == {"maps": 15, "icons": 0, "shots": 1}
+    assert len(reads) == 1  # (counted: not read again)
+
+
+def test_the_open_atlass_card_says_what_the_top_bar_says(session, tmp_path, app_settings):
+    # (its card kept the numbers of when it was opened, counted the check's way: no maps at all here)
+    path, pts, _img = make_atlas(tmp_path)
+    session.open_atlas(path)
+
+    def card() -> dict:
+        return next(a for a in session.atlases_payload() if a["open"])["numbers"]
+
+    top = session.atlas_summary()
+    assert card() == {"maps": top["maps"], "icons": top["icons"], "shots": top["shots"]}
+    assert top["maps"] == 15
+    session.edit_map(*pts[3], "remove")  # a map deleted by hand: the top bar says 14...
+    assert session.atlas_summary()["maps"] == 14 and card()["maps"] == 14  # ...and its card, at once
+    saved = json.loads(app_settings.read_text(encoding="utf-8"))["atlases"]
+    assert saved[0]["numbers"]["maps"] == 14  # (kept for when it isn't the open one)
 
 
 def test_card_picture_written_from_the_map_image(session, tmp_path):
@@ -243,3 +314,88 @@ def test_deleting_an_atlas_waits_for_its_background_writes(session, tmp_path, mo
     assert result == [[]]  # (...and then deletes everything)
     session._write_thumb_now(path, canvas)  # (one still waiting afterwards writes nothing)
     assert not (path.parent / "atlas_files").exists()
+
+
+def test_a_card_whose_file_couldnt_be_read_is_read_again_later_never_zeros(session, tmp_path, monkeypatch, at_once):
+    # (a file being saved as it was read: zeros were kept as its count, never read again: CodeRabbit)
+    (tmp_path / "one").mkdir()
+    path, _pts, _img = make_atlas(tmp_path / "one")
+    session.remember_atlas(path)
+    real, busy = library.atlas_io.read_json, [True]
+
+    def read(p):
+        if busy[0]:
+            raise PermissionError("being saved")
+        return real(p)
+
+    clock = [1000.0]
+    monkeypatch.setattr(library.atlas_io, "read_json", read)
+    monkeypatch.setattr(library, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    assert session.atlases_payload()[0]["numbers"] is None
+    assert {"counted", "numbers"}.isdisjoint(session.known_atlases()[0])  # (no zeros kept as its count)
+    busy[0] = False
+    clock[0] += library.ATLAS_CARD_RETRY_S - 1
+    session.atlases_payload()  # (too soon: not read again)
+    assert "counted" not in session.known_atlases()[0]
+    clock[0] += 1
+    session.atlases_payload()  # read again
+    assert session.atlases_payload()[0]["numbers"] == {"maps": 15, "icons": 0, "shots": 1}
+
+
+def test_a_failed_card_is_read_again_by_itself_on_an_idle_page(session, tmp_path, monkeypatch, at_once):
+    # (only a refresh of the cards read it again, and an idle page asks for none: it stayed blank, CodeRabbit)
+    (tmp_path / "one").mkdir()
+    path, _pts, _img = make_atlas(tmp_path / "one")
+    session.remember_atlas(path)
+    real, busy = library.atlas_io.read_json, [True]
+
+    def read(p):
+        if busy[0]:
+            raise PermissionError("being saved")
+        return real(p)
+
+    clock = [1000.0]
+    monkeypatch.setattr(library.atlas_io, "read_json", read)
+    monkeypatch.setattr(library, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    session.atlases_payload()  # its file read: it fails
+    assert [t.delay for t in at_once] == [library.ATLAS_CARD_RETRY_S]  # read again by a timer of its own
+    clock[0] += library.ATLAS_CARD_RETRY_S
+    at_once[0].fn()  # still being saved: the wait doubles (a broken file isn't read every half minute)
+    assert [t.delay for t in at_once] == [library.ATLAS_CARD_RETRY_S, 2 * library.ATLAS_CARD_RETRY_S]
+    busy[0] = False
+    published = []
+    monkeypatch.setattr(session.events, "publish", lambda kind, data=None: published.append(kind))
+    clock[0] += 2 * library.ATLAS_CARD_RETRY_S - 1
+    at_once[1].fn()  # (too soon: not read)
+    assert "counted" not in session.known_atlases()[0] and not published
+    clock[0] += 1
+    at_once[1].fn()  # its wait over: read, and the page told
+    assert session.known_atlases()[0]["numbers"] == {"maps": 15, "icons": 0, "shots": 1}
+    assert "atlases" in published and len(at_once) == 2  # (and no timer more)
+
+
+def test_a_card_that_stays_unreadable_waits_at_most_the_cap_never_an_error(session, tmp_path, monkeypatch, at_once):
+    # (its wait was a power of 2 of its failures: past ~1025, 3.5 days, it overflowed, and the retry timer and the
+    # cards' list failed with it: CodeRabbit)
+    (tmp_path / "one").mkdir()
+    path, _pts, _img = make_atlas(tmp_path / "one")
+    session.remember_atlas(path)
+
+    def broken(p):
+        raise ValueError("not an atlas")
+
+    clock = [1000.0]
+    monkeypatch.setattr(library.atlas_io, "read_json", broken)
+    monkeypatch.setattr(library, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(session, "save_settings", lambda: None)  # (1100 reads: no file written each time)
+    session.atlases_payload()
+    for _ in range(1100):
+        clock[0] += at_once[-1].delay
+        at_once[-1].fn()
+    expected, wait = [], library.ATLAS_CARD_RETRY_S
+    for _ in range(8):
+        expected.append(wait)
+        wait = min(wait * 2, library.ATLAS_CARD_RETRY_MAX_S)
+    waits = [t.delay for t in at_once]
+    assert len(waits) == 1101 and waits[:8] == expected and set(waits[8:]) == {library.ATLAS_CARD_RETRY_MAX_S}
+    assert session.atlases_payload()[0]["numbers"] is None  # (the cards' list still answers)
