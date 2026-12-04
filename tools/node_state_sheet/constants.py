@@ -5,7 +5,7 @@ from __future__ import annotations
 from grand_project.detect import constants as DK
 
 # where a folder's sheets, proposals.json and corrections.txt go (SHEET_OUT / <folder name>), next to the test data
-# whose states.json they make; the sheets' pictures are never committed (.gitignore)
+# whose states.json they make; of the sheets' pictures only the master sheets are committed (.gitignore)
 SHEET_OUT = DK.TESTS / "map_state_change" / "node_state_sheets"
 SHEET_STATES = (*DK.NODE_STATES, None)  # one sheet per proposed state, None: unsure
 SHEET_CROP = 48  # px around a map node in a tile (1080p)
