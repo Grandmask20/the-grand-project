@@ -162,7 +162,7 @@ def test_route_graph_holds_shown_maps_and_their_paths(opened):
     s, _path, _pts = opened
     g = s.graph()
     ids = {n["id"] for n in g["nodes"]}
-    assert ids and all({"x", "y", "icons", "status", "count"} <= n.keys() for n in g["nodes"])
+    assert ids and all({"x", "y", "icons", "status", "state", "count"} <= n.keys() for n in g["nodes"])
     assert all(n["count"] >= len(n["icons"]) for n in g["nodes"])  # (each icon, not each type)
     assert all(set(n["landmark"]) == {"kind", "name"} for n in g["nodes"] if "landmark" in n)
     assert all(e["a"] in ids and e["b"] in ids for e in g["edges"])

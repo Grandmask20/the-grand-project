@@ -76,6 +76,15 @@ function Track({ path }: { path: number[] }) {
 	);
 }
 
+function FromNearest() {
+	const routes = useRoutes();
+	return (
+		<button type="button" onClick={() => routes.routeFromNearest(252)}>
+			from nearest
+		</button>
+	);
+}
+
 /** Every action that sets a route or your position, or flies along one, from buttons. */
 function Actions() {
 	const routes = useRoutes();
@@ -154,6 +163,15 @@ describe("useRoutes: tracking", () => {
 		expect(useAppStore.getState().fly).toBeNull(); // (no flight)
 		expect(useAppStore.getState().mode).toEqual({ kind: "normal" });
 		expect(calls.some((c) => c.path === "/api/settings")).toBe(false); // (your position as it was)
+	});
+
+	it("Route here from nearest map before the maps are in says to wait", async () => {
+		const { user } = renderWithApp(<FromNearest />, { "GET /api/graph": () => new Promise(() => {}) });
+		await user.click(screen.getByRole("button", { name: "from nearest" }));
+		expect(useAppStore.getState().route).toEqual({
+			path: [],
+			message: "The maps are still loading: try again in a moment.",
+		});
 	});
 
 	it("the Routes button already on: left as it is", async () => {

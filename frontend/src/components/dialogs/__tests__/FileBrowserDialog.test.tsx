@@ -76,6 +76,25 @@ describe("FileBrowserDialog", () => {
 		await waitFor(() => expect(box).toHaveValue(home.path));
 	});
 
+	it("the folder box is written in the same task as its listing shows (CI: a select-all fell between)", async () => {
+		renderWithApp(<FileBrowserDialog />, { "GET /api/fs": home });
+		let boxThen: string | undefined;
+		// runs as soon as the files are on the page, before any later task of React's
+		const seen = new MutationObserver(() => {
+			if (boxThen === undefined && screen.queryByRole("button", { name: /a.png/ }))
+				boxThen = screen.getByRole<HTMLInputElement>("textbox", { name: "Folder" }).value;
+		});
+		seen.observe(document.body, { childList: true, subtree: true });
+		act(() =>
+			useAppStore
+				.getState()
+				.pickFiles({ title: "Add atlas screenshots", folders: false, multiple: true, onPick: vi.fn() }),
+		);
+		await screen.findByRole("button", { name: /a.png/ });
+		seen.disconnect();
+		expect(boxThen).toBe(home.path);
+	});
+
 	it("a folder typed before the first listing comes is kept, and Enter opens it (CI: the listing wrote over it)", async () => {
 		const shots = { ...home, path: "/home/me/shots", parent: "/home/me", entries: [home.entries[1]] };
 		let release: () => void = () => {};

@@ -7,7 +7,7 @@ import {
 	FolderOpenIcon,
 	HomeIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -50,9 +50,11 @@ export function FileBrowserDialog() {
 	}, [pick]);
 
 	// the folder listed, in the box: not while you're in it (it landed between a select-all and the typing, and the box
-	// read the start folder with the typed path after it: CI); leaving it untyped shows it then
+	// read the start folder with the typed path after it: CI); leaving it untyped shows it then. A layout effect: the
+	// box is written in the task that finds it unfocused (a plain effect's write came a task later, after a focus and
+	// select-all that fell between, and the same happened: CI)
 	const box = useRef<HTMLInputElement>(null);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (listing.data && !edited.current && document.activeElement !== box.current) setTyped(listing.data.path);
 	}, [listing.data]);
 
